@@ -5,7 +5,7 @@ Irrigation zone manager. Multi-tenant from day one. Mobile-first (375px).
 ## Milestones
 
 - [x] **M0: Scaffold** — Vite + React 19 + TS strict, Tailwind v4, shadcn/ui init, ESLint flat config + Prettier, path alias, zone status CSS vars, `.env.example`, git init.
-- [ ] **M1: Data layer** — Zod schemas (source of truth), repository interface + mock repo (seed 20261215), tenant isolation, idb-keyval cache, TanStack Query hooks.
+- [x] **M1: Data layer** — Zod schemas (source of truth), repository interface + mock repo (seed 20261215), tenant isolation, idb-keyval cache, TanStack Query hooks. (idb cache deferred to M11; memory repos are in-memory.)
 - [ ] **M2: Auth & app shell** — auth store (Zustand), login, role-aware shell/nav, route guards.
 - [ ] **M3: Map & zone browsing** — Leaflet + Esri imagery, zone polygons, status colors, zone detail.
 - [ ] **M4: Zone editing** — geoman polygon draw/edit, validation (non-overlap, inside boundary).
@@ -28,3 +28,12 @@ Irrigation zone manager. Multi-tenant from day one. Mobile-first (375px).
 - package.json: all deps pinned to registry-confirmed versions; `npm install` needs `--legacy-peer-deps` (arborist edgesOut bug).
 - Prettier: no semicolons, single quotes, trailing commas.
 - `.env.example` with VITE_DATA_SOURCE + VITE_FIREBASE_* keys.
+
+### M1 — Data layer (2026-12-15)
+- Zod schemas in `src/data/schema.ts` are the single source of truth (z.infer types); 26 tests green.
+- Repository interface (`src/data/repositories/types.ts`): async list/get/create/update/remove, Zod-validated writes, structuredClone reads. `getRepositories(companyId)` async + memoized per company so the Firebase backend drops in behind the same signature.
+- Mock world (`src/data/mock/world.ts`, faker seed 20261215, default now 2026-12-15T12:00:00-06:00): MYGA 17 users / 21 properties / 416 zones / 250 inspections / 60 WOs / 72 parts / 1500 events; Hill Country 8/5/60/30/10/20/200. Determinism verified.
+- Zone generation: radial-jitter boundary (~24 verts, ±15%), bbox-split 5×4 / 4×3 grid clipped with turf `intersect` (always 2-feature FC calls), slivers <150 sqft dropped, MultiPolygon normalized to largest piece. No pairwise overlaps.
+- Permissions matrix (`src/lib/permissions.ts`), work-order cost calc (`src/lib/costs.ts`), area conversions (`src/lib/geo.ts`) tested.
+- TanStack Query hooks (`src/data/hooks.ts`): 7 list hooks keyed `[entity, companyId]`; QueryClient wired in main.tsx (staleTime 60s, retry off).
+- `@types/geojson` added explicitly to devDependencies (type imports from 'geojson' were only resolving transitively).

@@ -5,8 +5,24 @@
 - **shadcn style is `base-nova`** (Base UI via `@base-ui/react`), not Radix. The build plan's Radix-specific notes don't apply; use the base-nova component patterns the CLI generates.
 - **TypeScript pinned to `~5.9.3`** — typescript-eslint@8.x peer range is `>=4.8.4 <6.1.0`; TS 7.0.2 (scaffold default) violates it.
 - **ESLint 10 flat config** replacing the scaffold's oxlint: `@eslint/js` + typescript-eslint (strictTypeChecked) + react-hooks + eslint-plugin-prettier. `npm run lint` is clean.
+- **eslint-plugin-react-hooks v7**: `configs.recommended` / `configs['recommended-latest']` are legacy eslintrc format (plugins as array — breaks ESLint 10). The flat-format configs live under `configs.flat['recommended-latest']`.
 - **`--legacy-peer-deps` required** for every `npm install` (npm arborist `edgesOut` bug). Test plain `npm install` once the lockfile exists.
 - **shadcn CLI writes to a literal `@/` directory** when the alias doesn't resolve; files relocated to `src/` manually. Verify after every `shadcn add`.
 - **`--radius: 0`** per plan (square corners everywhere). The shadcn merge initially set it to 0.625rem; fixed back.
 - **Zone status colors** live only as CSS vars (`--zone-ok/attention/broken/off/selected` in oklch, dark variants), surfaced as Tailwind color tokens `--color-zone-*`. Never hard-code zone hex values.
 - All package versions match registry latest as of 2026-12-15.
+
+## M1 — Data layer
+
+- **Turf `booleanWithin` gives false negatives on edge-sharing polygons.** Adjacent grid-clipped zones share exact edges, so containment tests use area-based assertions (`area(intersect(zone, boundary)) >= area(zone) - ε`). All 252 apparent "zone not within boundary" failures were this artifact, not generation bugs.
+- **Turf `intersect` always called with exactly 2-feature FCs.** With ≥3 features it computes the common intersection of ALL inputs (null when no common region); with the 2-positional-args form it throws. Properties must be attached manually after intersect. `booleanIntersects` counts edge-sharing as true — non-overlap tests use `intersect === null || area < ε`.
+- **`@turf/turf` exports no types** (verified via its .d.ts). Type imports (`Feature`, `Polygon`) come from `geojson` — now explicit via `@types/geojson` in devDependencies rather than relying on transitive resolution.
+- **geojson `Position` is variable-length `number[]`**, not assignable to turf's fixed `[number, number]` tuples. Local `type LngLat = [number, number]` in geometry.ts; cast once with `as LngLat[][][]` where generated coordinates enter turf calls.
+- **`Repository<T>` is unconstrained** (no `TenantRecord` bound) because `Company` has no `companyId` field. Tenant scoping is enforced at the `tenantRepo` factory level; every tenant entity schema carries `companyId: z.uuid()`.
+- **Memory repos validate writes via `schema.parse`** (merge semantics: `parse({...current, ...patch})`), duplicate-id create throws, update on unknown id throws, remove is silent, reads return `structuredClone` copies. `resetWorld()` clears the shared world singleton for tests.
+- **Geometry uses its own seeded mulberry32 PRNG** (`makeRng`), independent of the faker stream — so geometry is stable regardless of faker call order. Meters→degrees via 111,320 m/deg lat and cos(lat)-scaled lng.
+- **Timestamps stored as UTC ISO strings (`Z`)**; America/Chicago conversion happens at display time (M9+). Fixed default "now" = 2026-12-15T12:00:00-06:00.
+- **idb-keyval caching deferred to M11** (offline milestone); M1 repos are in-memory only.
+- **faker v10 quirks**: `faker.date.between` needs object form `{from, to}`; `commerce.price` returns a string; `number.float({precision})` does NOT constrain — round manually; `weightedArrayElement` expects `{weight, value}` objects, not tuples.
+- **MYGA zone count is 416, not 420** — 4 slivers <150 sqft dropped by the clip step. Tests assert ranges, not exact counts. Company IDs are seeded random UUIDs; tests look companies up by name, never hardcode UUIDs.
+- **`SQFT_PER_SQUARE_METER` is 10.763910416709722** (exact double of 1/0.09290304); the first written literal was wrong and tripped `no-loss-of-precision`.
