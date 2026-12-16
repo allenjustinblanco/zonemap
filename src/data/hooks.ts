@@ -1,8 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { getRepositories } from '@/data/repositories'
+import { getRepositories, listCompanies } from '@/data/repositories'
+import { useAuthStore } from '@/lib/auth-store'
+import type { User } from '@/data/schema'
 
 /** Query keys are `[entity, companyId]` — tenant-scoped caches everywhere. */
 export const queryKeys = {
+  companies: () => ['companies'] as const,
   users: (companyId: string) => ['users', companyId] as const,
   properties: (companyId: string) => ['properties', companyId] as const,
   zones: (companyId: string) => ['zones', companyId] as const,
@@ -12,15 +15,38 @@ export const queryKeys = {
   events: (companyId: string) => ['events', companyId] as const,
 }
 
+/** All companies (login tenant picker). Not tenant-scoped. */
+export function useCompanies() {
+  return useQuery({
+    queryKey: queryKeys.companies(),
+    queryFn: () => listCompanies(),
+  })
+}
+
 /**
  * One list query per entity, keyed by tenant. The UI only ever reads through
  * these hooks — never from mock data or Firebase directly.
  */
-export function useUsers(companyId: string) {
+export function useUsers(companyId: string | undefined) {
   return useQuery({
-    queryKey: queryKeys.users(companyId),
-    queryFn: () => getRepositories(companyId).then((r) => r.users.list()),
+    queryKey: queryKeys.users(companyId ?? ''),
+    queryFn: () => getRepositories(companyId ?? '').then((r) => r.users.list()),
+    enabled: companyId !== undefined,
   })
+}
+
+/**
+ * The signed-in user, resolved through the users query of the session's
+ * company. `isLoading` is false while signed out (query disabled), so
+ * callers can distinguish "no session yet" from "user still loading".
+ */
+export function useCurrentUser(): { user: User | undefined; isLoading: boolean } {
+  const session = useAuthStore((s) => s.session)
+  const usersQuery = useUsers(session?.companyId)
+  return {
+    user: usersQuery.data?.find((u) => u.id === session?.userId),
+    isLoading: usersQuery.isLoading,
+  }
 }
 
 export function useProperties(companyId: string) {

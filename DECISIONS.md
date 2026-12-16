@@ -26,3 +26,13 @@
 - **faker v10 quirks**: `faker.date.between` needs object form `{from, to}`; `commerce.price` returns a string; `number.float({precision})` does NOT constrain — round manually; `weightedArrayElement` expects `{weight, value}` objects, not tuples.
 - **MYGA zone count is 416, not 420** — 4 slivers <150 sqft dropped by the clip step. Tests assert ranges, not exact counts. Company IDs are seeded random UUIDs; tests look companies up by name, never hardcode UUIDs.
 - **`SQFT_PER_SQUARE_METER` is 10.763910416709722** (exact double of 1/0.09290304); the first written literal was wrong and tripped `no-loss-of-precision`.
+
+## M2 — Auth & app shell
+
+- **Session stores `{companyId, userId}` only** — role is derived by fetching the user (never trusted from storage), so role changes take effect on next load.
+- **Auth store uses a live-guarded `PersistStorage`**: `typeof localStorage` check with an in-memory Map fallback. The store module imports cleanly in node tests without stubbing; persistence-path tests stub `globalThis.localStorage` before importing the module fresh (`vi.resetModules()`).
+- **zustand 5 `persist` typing**: annotate the options object as a standalone `const persistOptions: PersistOptions<AuthState, { session: Session | null }>` — inline generic inference hits TS2322 on `partialize`.
+- **persist does not delete the storage key on sign-out** — it rewrites it with `{state:{session:null}}`. The auth-store test asserts that contract rather than key deletion.
+- **Redirect-loop guard**: RequireAuth signs out when `session !== null && user === undefined && !isLoading` — a session pointing at a deleted/inactive user would otherwise bounce forever.
+- **Dark mode lives in App.tsx** (`useState` + `useEffect` toggling `document.documentElement.classList`); it is not persisted (deliberately minimal; revisit if the plan asks).
+- **Nav gating uses `can()` from permissions** — inactive users are denied everything, and the login page disables inactive user rows rather than hiding them.

@@ -6,7 +6,7 @@ Irrigation zone manager. Multi-tenant from day one. Mobile-first (375px).
 
 - [x] **M0: Scaffold** — Vite + React 19 + TS strict, Tailwind v4, shadcn/ui init, ESLint flat config + Prettier, path alias, zone status CSS vars, `.env.example`, git init.
 - [x] **M1: Data layer** — Zod schemas (source of truth), repository interface + mock repo (seed 20261215), tenant isolation, idb-keyval cache, TanStack Query hooks. (idb cache deferred to M11; memory repos are in-memory.)
-- [ ] **M2: Auth & app shell** — auth store (Zustand), login, role-aware shell/nav, route guards.
+- [x] **M2: Auth & app shell** — auth store (Zustand persist, live-guarded storage), login (tenant → user picker, inactive disabled), role-aware shell/nav filtered by `can()`, RequireAuth/RequireAnon/RequirePermission guards, dark-mode toggle.
 - [ ] **M3: Map & zone browsing** — Leaflet + Esri imagery, zone polygons, status colors, zone detail.
 - [ ] **M4: Zone editing** — geoman polygon draw/edit, validation (non-overlap, inside boundary).
 - [ ] **M5: Properties** — property list/detail, boundary drawing.

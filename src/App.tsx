@@ -1,29 +1,92 @@
-import { Moon, Sun } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AppShell, RequirePermission } from '@/components/app-shell'
+import { useCurrentUser } from '@/data/hooks'
+import { LoginPage } from '@/pages/login-page'
+import { PlaceholderPage } from '@/pages/placeholder-page'
+import { useAuthStore } from '@/lib/auth-store'
+
+/** Redirects to /login when signed out; clears stale sessions that never resolve. */
+function RequireAuth({ children }: { children: ReactNode }) {
+  const session = useAuthStore((s) => s.session)
+  const signOut = useAuthStore((s) => s.signOut)
+  const { user, isLoading } = useCurrentUser()
+
+  // A session pointing at a user that no longer exists would bounce between
+  // RequireAuth and RequireAnon forever — drop it instead.
+  useEffect(() => {
+    if (session !== null && user === undefined && !isLoading) {
+      signOut()
+    }
+  }, [session, user, isLoading, signOut])
+
+  if (session === null) {
+    return <Navigate to="/login" replace />
+  }
+  return <>{children}</>
+}
+
+/** Redirects to /zones when already signed in. */
+function RequireAnon({ children }: { children: ReactNode }) {
+  const session = useAuthStore((s) => s.session)
+  if (session !== null) {
+    return <Navigate to="/zones" replace />
+  }
+  return <>{children}</>
+}
 
 function App() {
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
+  const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains('dark'))
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark)
-  }, [dark])
+    document.documentElement.classList.toggle('dark', isDark)
+  }, [isDark])
+
+  const toggleDark = () => setIsDark((d) => !d)
 
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center gap-6 p-6">
-      <h1 className="text-4xl font-bold tracking-tight">ZoneMap</h1>
-      <p className="text-muted-foreground max-w-md text-center">
-        Irrigation zone management. M0 scaffold is live — routes, auth, and maps come in the next
-        milestones.
-      </p>
-      <button
-        type="button"
-        onClick={() => setDark((d) => !d)}
-        className="bg-secondary text-secondary-foreground hover:bg-accent inline-flex h-11 items-center gap-2 border px-4 font-medium transition-colors"
-      >
-        {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-        {dark ? 'Light mode' : 'Dark mode'}
-      </button>
-    </main>
+    <BrowserRouter>
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            <RequireAnon>
+              <LoginPage isDark={isDark} onToggleDark={toggleDark} />
+            </RequireAnon>
+          }
+        />
+        <Route
+          element={
+            <RequireAuth>
+              <AppShell isDark={isDark} onToggleDark={toggleDark} />
+            </RequireAuth>
+          }
+        >
+          <Route path="/zones" element={<PlaceholderPage title="Zones" />} />
+          <Route path="/work-orders" element={<PlaceholderPage title="Work Orders" />} />
+          <Route path="/parts" element={<PlaceholderPage title="Parts" />} />
+          <Route path="/reports" element={<PlaceholderPage title="Reports" />} />
+          <Route
+            path="/team"
+            element={
+              <RequirePermission permission="users.manage">
+                <PlaceholderPage title="Team" />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <RequirePermission permission="company.settings">
+                <PlaceholderPage title="Settings" />
+              </RequirePermission>
+            }
+          />
+        </Route>
+        <Route path="/" element={<Navigate to="/zones" replace />} />
+        <Route path="*" element={<Navigate to="/zones" replace />} />
+      </Routes>
+    </BrowserRouter>
   )
 }
 
