@@ -7,7 +7,7 @@ Irrigation zone manager. Multi-tenant from day one. Mobile-first (375px).
 - [x] **M0: Scaffold** — Vite + React 19 + TS strict, Tailwind v4, shadcn/ui init, ESLint flat config + Prettier, path alias, zone status CSS vars, `.env.example`, git init.
 - [x] **M1: Data layer** — Zod schemas (source of truth), repository interface + mock repo (seed 20261215), tenant isolation, idb-keyval cache, TanStack Query hooks. (idb cache deferred to M11; memory repos are in-memory.)
 - [x] **M2: Auth & app shell** — auth store (Zustand persist, live-guarded storage), login (tenant → user picker, inactive disabled), role-aware shell/nav filtered by `can()`, RequireAuth/RequireAnon/RequirePermission guards, dark-mode toggle.
-- [ ] **M3: Map & zone browsing** — Leaflet + Esri imagery, zone polygons, status colors, zone detail.
+- [x] **M3: Map & zone browsing** — Leaflet + Esri imagery, zone polygons, status colors, zone detail.
 - [ ] **M4: Zone editing** — geoman polygon draw/edit, validation (non-overlap, inside boundary).
 - [ ] **M5: Properties** — property list/detail, boundary drawing.
 - [ ] **M6: Inspections** — inspection form, photo capture, zone status updates.
@@ -37,3 +37,10 @@ Irrigation zone manager. Multi-tenant from day one. Mobile-first (375px).
 - Permissions matrix (`src/lib/permissions.ts`), work-order cost calc (`src/lib/costs.ts`), area conversions (`src/lib/geo.ts`) tested.
 - TanStack Query hooks (`src/data/hooks.ts`): 7 list hooks keyed `[entity, companyId]`; QueryClient wired in main.tsx (staleTime 60s, retry off).
 - `@types/geojson` added explicitly to devDependencies (type imports from 'geojson' were only resolving transitively).
+
+### M3 — Map & zone browsing (2026-12-15)
+- Leaflet 1.9 + react-leaflet 5 at `/zones`: Esri World Imagery tiles, zone polygons colored by status via `pathOptions.className` → CSS classes mapped to `--zone-*` vars (never hard-coded hex).
+- Search input + status filter chips (`filterZones`); zone detail aside (name, status badge, property, acres, created date).
+- `MapBridge` fits bounds on data change and calls `invalidateSize()` via ResizeObserver (panel open/close doesn't fire window resize).
+- Zone polygon path classes in `src/index.css`; helpers + tests in `src/lib/zones.ts` (6 helpers, 40 tests green total).
+- Build warning: main chunk >500 kB (Leaflet + turf); acceptable for now, revisit code-splitting if needed.

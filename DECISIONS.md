@@ -36,3 +36,12 @@
 - **Redirect-loop guard**: RequireAuth signs out when `session !== null && user === undefined && !isLoading` — a session pointing at a deleted/inactive user would otherwise bounce forever.
 - **Dark mode lives in App.tsx** (`useState` + `useEffect` toggling `document.documentElement.classList`); it is not persisted (deliberately minimal; revisit if the plan asks).
 - **Nav gating uses `can()` from permissions** — inactive users are denied everything, and the login page disables inactive user rows rather than hiding them.
+
+## M3 — Map & zone browsing
+
+- **Leaflet reads `pathOptions.className` only at path creation** — changing it later has no effect, so zone polygons use a remount `key` that incorporates selection state.
+- **Esri World Imagery** tiles (`server.arcgisonline.com/.../World_Imagery/MapServer/tile/{z}/{y}/{x}`) with Esri attribution; `leaflet/dist/leaflet.css` imported in the zones page.
+- **`ZONE_STATUSES` is a Zod enum object, not an array** — the page derives its ordered list with `Object.values(zoneStatusSchema.enum)`.
+- **`MapBridge` + ResizeObserver** — opening/closing the detail aside doesn't fire a window resize, so the map container is observed and `invalidateSize()` is called; `fitBounds` re-runs whenever zone bounds change.
+- **`zonesBounds` returns `null` for empty** — fit-bounds is skipped rather than throwing; initial view is a fixed center/zoom until data arrives.
+- **`cn` import convention is split** in this codebase (`from 'cn'` in ui/button.tsx, `from '@/lib/utils'` elsewhere); zones-page uses `@/lib/utils` to match app-shell.

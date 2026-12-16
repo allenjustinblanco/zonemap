@@ -4,6 +4,7 @@ import { AppShell, RequirePermission } from '@/components/app-shell'
 import { useCurrentUser } from '@/data/hooks'
 import { LoginPage } from '@/pages/login-page'
 import { PlaceholderPage } from '@/pages/placeholder-page'
+import { ZonesPage } from '@/pages/zones-page'
 import { useAuthStore } from '@/lib/auth-store'
 
 /** Redirects to /login when signed out; clears stale sessions that never resolve. */
@@ -62,7 +63,7 @@ function App() {
             </RequireAuth>
           }
         >
-          <Route path="/zones" element={<PlaceholderPage title="Zones" />} />
+          <Route path="/zones" element={<ZonesPage />} />
           <Route path="/work-orders" element={<PlaceholderPage title="Work Orders" />} />
           <Route path="/parts" element={<PlaceholderPage title="Parts" />} />
           <Route path="/reports" element={<PlaceholderPage title="Reports" />} />

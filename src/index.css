@@ -163,3 +163,36 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Zone polygons on the Leaflet map. Leaflet sets fill/stroke as SVG
+   presentation attributes, which CSS rules override, so these classes
+   drive status colors from the theme variables (both :root and .dark). */
+.zone-path-ok,
+.zone-path-attention,
+.zone-path-broken,
+.zone-path-off {
+  fill-opacity: 0.35;
+  stroke-width: 1.5;
+  cursor: pointer;
+}
+.zone-path-ok {
+  fill: var(--zone-ok);
+  stroke: var(--zone-ok);
+}
+.zone-path-attention {
+  fill: var(--zone-attention);
+  stroke: var(--zone-attention);
+}
+.zone-path-broken {
+  fill: var(--zone-broken);
+  stroke: var(--zone-broken);
+}
+.zone-path-off {
+  fill: var(--zone-off);
+  stroke: var(--zone-off);
+}
+.zone-path-selected {
+  fill-opacity: 0.6;
+  stroke: var(--zone-selected);
+  stroke-width: 3;
+}
