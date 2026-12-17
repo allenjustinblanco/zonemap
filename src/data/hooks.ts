@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRepositories, listCompanies } from '@/data/repositories'
 import { useAuthStore } from '@/lib/auth-store'
-import type { User } from '@/data/schema'
+import type { User, Zone } from '@/data/schema'
 
 /** Query keys are `[entity, companyId]` — tenant-scoped caches everywhere. */
 export const queryKeys = {
@@ -40,7 +40,10 @@ export function useUsers(companyId: string | undefined) {
  * company. `isLoading` is false while signed out (query disabled), so
  * callers can distinguish "no session yet" from "user still loading".
  */
-export function useCurrentUser(): { user: User | undefined; isLoading: boolean } {
+export function useCurrentUser(): {
+  user: User | undefined
+  isLoading: boolean
+} {
   const session = useAuthStore((s) => s.session)
   const usersQuery = useUsers(session?.companyId)
   return {
@@ -88,5 +91,48 @@ export function useEvents(companyId: string) {
   return useQuery({
     queryKey: queryKeys.events(companyId),
     queryFn: () => getRepositories(companyId).then((r) => r.events.list()),
+  })
+}
+
+type ZoneWrite =
+  | { kind: 'create'; zone: Zone }
+  | { kind: 'update'; id: string; patch: Partial<Zone> }
+
+/**
+ * Create or update a zone, then record a `zone_edited` activity event.
+ * Callers validate geometry before calling this.
+ */
+export function useSaveZone(companyId: string) {
+  const queryClient = useQueryClient()
+  const userId = useAuthStore((s) => s.session?.userId)
+
+  return useMutation({
+    mutationFn: async (input: ZoneWrite) => {
+      const repos = await getRepositories(companyId)
+      const saved =
+        input.kind === 'create'
+          ? await repos.zones.create(input.zone)
+          : await repos.zones.update(input.id, input.patch)
+      if (userId !== undefined) {
+        await repos.events.create({
+          id: crypto.randomUUID(),
+          companyId,
+          userId,
+          action: 'zone_edited',
+          entityId: saved.id,
+          details: { name: saved.name },
+          createdAt: new Date().toISOString(),
+        })
+      }
+      return saved
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.zones(companyId) }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.events(companyId),
+        }),
+      ])
+    },
   })
 }

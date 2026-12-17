@@ -1,0 +1,85 @@
+import { useEffect, useRef, type RefObject } from 'react'
+import { useMap } from 'react-leaflet'
+import type { Layer, Polygon as LeafletPolygon } from 'leaflet'
+import type { Polygon } from '@/data/schema'
+import '@/lib/geoman-shim'
+import '@geoman-io/leaflet-geoman-free'
+import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css'
+import { featureToPolygon } from '@/lib/zones'
+
+function layerToPolygon(layer: Layer): Polygon | null {
+  if (!('toGeoJSON' in layer) || typeof layer.toGeoJSON !== 'function')
+    return null
+  return featureToPolygon(
+    layer.toGeoJSON() as {
+      geometry?: { type: string; coordinates: number[][][] }
+    },
+  )
+}
+
+type GeomanDrawProps = {
+  /** When true, polygon draw is armed; finish by closing the ring. */
+  drawing: boolean
+  /** Zone id currently in vertex-edit mode. */
+  editingId: string | null
+  layersRef: RefObject<Record<string, LeafletPolygon>>
+  onDrawn: (polygon: Polygon) => void
+}
+
+/**
+ * Bridges Leaflet-Geoman onto a react-leaflet map. Draw/edit are driven by
+ * props (no Geoman toolbar) so the chrome stays the app's own buttons.
+ */
+export function GeomanDraw({
+  drawing,
+  editingId,
+  layersRef,
+  onDrawn,
+}: GeomanDrawProps) {
+  const map = useMap()
+  const onDrawnRef = useRef(onDrawn)
+  useEffect(() => {
+    onDrawnRef.current = onDrawn
+  }, [onDrawn])
+
+  useEffect(() => {
+    if (!drawing) {
+      map.pm.disableDraw()
+      return
+    }
+    map.pm.enableDraw('Polygon', {
+      snappable: true,
+      allowSelfIntersection: false,
+    })
+    const onCreate = (event: { layer: Layer }) => {
+      const polygon = layerToPolygon(event.layer)
+      map.removeLayer(event.layer)
+      if (polygon !== null) onDrawnRef.current(polygon)
+    }
+    map.on('pm:create', onCreate)
+    return () => {
+      map.off('pm:create', onCreate)
+      map.pm.disableDraw()
+    }
+  }, [map, drawing])
+
+  useEffect(() => {
+    if (editingId === null) return
+    const layer = layersRef.current[editingId]
+    if (layer === undefined) return
+    layer.pm.enable({
+      allowSelfIntersection: false,
+      snappable: true,
+      draggable: false,
+    })
+    return () => {
+      layer.pm.disable()
+    }
+  }, [editingId, layersRef])
+
+  return null
+}
+
+export function readPolygonFromLayer(layer: LeafletPolygon): Polygon | null {
+  return layerToPolygon(layer)
+}

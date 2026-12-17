@@ -1,7 +1,7 @@
 @import 'tailwindcss';
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '@fontsource-variable/geist';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -153,12 +153,7 @@
     margin: 0;
     background-color: var(--background);
     color: var(--foreground);
-    font-family:
-      ui-sans-serif,
-      system-ui,
-      'Segoe UI',
-      Roboto,
-      sans-serif;
+    font-family: ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
     line-height: 1.5;
     @apply bg-background text-foreground;
   }
@@ -195,4 +190,12 @@
   fill-opacity: 0.6;
   stroke: var(--zone-selected);
   stroke-width: 3;
+}
+.property-boundary {
+  fill: transparent;
+  fill-opacity: 0;
+  stroke: var(--zone-selected);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  cursor: default;
 }

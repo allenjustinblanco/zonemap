@@ -8,7 +8,7 @@ Irrigation zone manager. Multi-tenant from day one. Mobile-first (375px).
 - [x] **M1: Data layer** — Zod schemas (source of truth), repository interface + mock repo (seed 20261215), tenant isolation, idb-keyval cache, TanStack Query hooks. (idb cache deferred to M11; memory repos are in-memory.)
 - [x] **M2: Auth & app shell** — auth store (Zustand persist, live-guarded storage), login (tenant → user picker, inactive disabled), role-aware shell/nav filtered by `can()`, RequireAuth/RequireAnon/RequirePermission guards, dark-mode toggle.
 - [x] **M3: Map & zone browsing** — Leaflet + Esri imagery, zone polygons, status colors, zone detail.
-- [ ] **M4: Zone editing** — geoman polygon draw/edit, validation (non-overlap, inside boundary).
+- [x] **M4: Zone editing** — geoman polygon draw/edit, validation (non-overlap, inside boundary).
 - [ ] **M5: Properties** — property list/detail, boundary drawing.
 - [ ] **M6: Inspections** — inspection form, photo capture, zone status updates.
 - [ ] **M7: Work orders** — WO lifecycle, assignment, parts usage.
@@ -44,3 +44,11 @@ Irrigation zone manager. Multi-tenant from day one. Mobile-first (375px).
 - `MapBridge` fits bounds on data change and calls `invalidateSize()` via ResizeObserver (panel open/close doesn't fire window resize).
 - Zone polygon path classes in `src/index.css`; helpers + tests in `src/lib/zones.ts` (6 helpers, 40 tests green total).
 - Build warning: main chunk >500 kB (Leaflet + turf); acceptable for now, revisit code-splitting if needed.
+
+### M4 — Zone editing (2026-12-16)
+- Leaflet-Geoman draw/edit on `/zones`, gated by `can(user, 'zones.edit')`. No Geoman toolbar — Draw zone / Edit shape / Save shape are app buttons.
+- `window.L` is published in `src/lib/geoman-shim.ts` before the Geoman bundle loads (it resolves Leaflet from the global).
+- `validateZone`: area-based containment in the property boundary + bbox-prefiltered overlap (edge-sharing allowed). The page passes same-property siblings; `editingZoneId` skips the zone being reshaped.
+- New/edited polygons recompute `areaSqFt` via `zoneAreaSqft`; creates default to status `ok` and `Zone N` names. Rename on blur. Writes go through `useSaveZone` and log `zone_edited`.
+- Property filter select + dashed `--zone-selected` boundary while a property is chosen (required before Draw).
+- 52 tests green. Main chunk still >500 kB (now includes Geoman).

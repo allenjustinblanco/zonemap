@@ -45,3 +45,11 @@
 - **`MapBridge` + ResizeObserver** — opening/closing the detail aside doesn't fire a window resize, so the map container is observed and `invalidateSize()` is called; `fitBounds` re-runs whenever zone bounds change.
 - **`zonesBounds` returns `null` for empty** — fit-bounds is skipped rather than throwing; initial view is a fixed center/zoom until data arrives.
 - **`cn` import convention is split** in this codebase (`from 'cn'` in ui/button.tsx, `from '@/lib/utils'` elsewhere); zones-page uses `@/lib/utils` to match app-shell.
+
+## M4 — Zone editing
+
+- **Geoman must see `window.L`**. The dist bundle looks up a free global `L`, so `src/lib/geoman-shim.ts` assigns it before `@geoman-io/leaflet-geoman-free` is imported. Consumer files import the shim first.
+- **No Geoman toolbar.** `map.pm.enableDraw('Polygon')` / `layer.pm.enable()` are driven by our buttons so the chrome stays mobile-sized and themed. `pmIgnore` is false for every zone path when the user can edit; only the zone with `editingId` is actually enabled.
+- **Overlap is property-scoped at the call site.** `validateZone` checks whatever `existing` array it is given; the page passes zones of the selected property so a neighbouring property's grid cannot block a legal draw. Edge-sharing is non-overlapping (area < ε), matching M1's turf lesson.
+- **Schema `Polygon` uses `[lng, lat]` tuples**, not geojson `Position`. Leaflet `toGeoJSON()` is mapped through `featureToPolygon` so Zod writes don't see variable-length positions.
+- **Name saves on blur**; shape saves are explicit because validation can fail and must leave the in-progress vertices in place until Cancel remounts the path (`layerRevision`).
