@@ -31,9 +31,7 @@ import {
 import { GeomanDraw, readPolygonFromLayer } from '@/components/geoman-draw'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-
-const FIELD =
-  'h-8 w-full rounded-lg border border-border bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
+import { FIELD, SEARCH } from '@/lib/ui'
 
 const emptyDraft = {
   name: '',
@@ -347,7 +345,7 @@ export function PropertiesPage() {
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search properties…"
           aria-label="Search properties"
-          className="h-8 w-56 rounded-lg border border-border bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          className={SEARCH}
         />
         {canManage && (
           <Button

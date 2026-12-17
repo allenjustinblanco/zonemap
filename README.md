@@ -1,32 +1,34 @@
-# React + TypeScript + Vite
+# ZoneMap
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Irrigation zone manager. Multi-tenant from day one. Mobile-first (375px).
 
-Currently, two official plugins are available:
+## Run
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install --legacy-peer-deps
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Sign in by picking a company (MYGA Irrigation or Hill Country Sprinkler Co.) then a user. Inactive users are listed but disabled.
+
+```bash
+npm run typecheck && npm run lint && npm test && npm run build
+```
+
+## Data
+
+Default backend is the in-memory mock world (seed `20261215`), persisted to IndexedDB in the browser so edits survive refresh.
+
+To use Firestore, copy `.env.example` to `.env` and set:
+
+```
+VITE_DATA_SOURCE=firebase
+VITE_FIREBASE_API_KEY=...
+VITE_FIREBASE_PROJECT_ID=...
+```
+
+(plus the other `VITE_FIREBASE_*` keys). Missing keys fail closed instead of falling back to mock.
+
+## Layout
+
+Phone: list or detail (not both); maps stack above a bottom sheet. Tap targets are 44px. Desktop (`md+`) uses side-by-side list/detail.

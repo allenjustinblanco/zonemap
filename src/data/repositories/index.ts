@@ -19,7 +19,7 @@ import {
   workOrderSchema,
   zoneSchema,
 } from '@/data/schema'
-import { createMemoryRepository } from './memory'
+import { createPersistedRepository } from './memory'
 import type { Repository, Repositories } from './types'
 import { dataSource, firebaseConfigured } from '@/data/source'
 
@@ -34,21 +34,22 @@ function getWorld() {
 /** Test helper: reset the shared world (e.g. between test cases). */
 export function resetWorld() {
   world = undefined
+  cache.clear()
 }
 
-/** A memory repository pre-seeded with one tenant's rows. */
+/** A memory repository pre-seeded with one tenant's rows (idb in the browser). */
 async function tenantRepo<T extends { id: string; companyId: string }>(
   all: T[],
   companyId: string,
   schema: z.ZodType<T>,
+  entity: string,
 ): Promise<Repository<T>> {
-  const repo = createMemoryRepository(schema)
-  await Promise.all(
-    all
-      .filter((item) => item.companyId === companyId)
-      .map((item) => repo.create(item)),
+  const seed = all.filter((item) => item.companyId === companyId)
+  return createPersistedRepository(
+    schema,
+    `zonemap:${companyId}:${entity}`,
+    seed,
   )
-  return repo
 }
 
 const cache = new Map<string, Promise<Repositories>>()
@@ -79,28 +80,32 @@ async function buildRepositories(companyId: string): Promise<Repositories> {
   const w = getWorld()
   const repos: Repositories = {
     companyId,
-    users: await tenantRepo<User>(w.users, companyId, userSchema),
+    users: await tenantRepo<User>(w.users, companyId, userSchema, 'users'),
     properties: await tenantRepo<Property>(
       w.properties,
       companyId,
       propertySchema,
+      'properties',
     ),
-    zones: await tenantRepo<Zone>(w.zones, companyId, zoneSchema),
+    zones: await tenantRepo<Zone>(w.zones, companyId, zoneSchema, 'zones'),
     inspections: await tenantRepo<Inspection>(
       w.inspections,
       companyId,
       inspectionSchema,
+      'inspections',
     ),
     workOrders: await tenantRepo<WorkOrder>(
       w.workOrders,
       companyId,
       workOrderSchema,
+      'workOrders',
     ),
-    parts: await tenantRepo<Part>(w.parts, companyId, partSchema),
+    parts: await tenantRepo<Part>(w.parts, companyId, partSchema, 'parts'),
     events: await tenantRepo<ActivityEvent>(
       w.events,
       companyId,
       activityEventSchema,
+      'events',
     ),
   }
   return repos

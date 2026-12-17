@@ -326,11 +326,13 @@ export function ZonesPage() {
           </Button>
         )}
         <span className="ml-auto text-xs text-muted-foreground">
-          {zones.length === 0
+          {zonesQuery.isPending
             ? 'Loading…'
-            : filtered.length === 0
-              ? 'No zones match.'
-              : `${filtered.length} of ${zones.length} zones`}
+            : zonesQuery.isError
+              ? 'Could not load zones.'
+              : filtered.length === 0
+                ? 'No zones match.'
+                : `${filtered.length} of ${zones.length} zones`}
         </span>
         {error && <p className="w-full text-sm text-destructive">{error}</p>}
         {drawing && (
