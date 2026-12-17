@@ -53,3 +53,12 @@
 - **Overlap is property-scoped at the call site.** `validateZone` checks whatever `existing` array it is given; the page passes zones of the selected property so a neighbouring property's grid cannot block a legal draw. Edge-sharing is non-overlapping (area < ε), matching M1's turf lesson.
 - **Schema `Polygon` uses `[lng, lat]` tuples**, not geojson `Position`. Leaflet `toGeoJSON()` is mapped through `featureToPolygon` so Zod writes don't see variable-length positions.
 - **Name saves on blur**; shape saves are explicit because validation can fail and must leave the in-progress vertices in place until Cancel remounts the path (`layerRevision`).
+
+## M5 — Properties
+
+- **Everyone can browse properties**; create/edit/draw require `properties.manage` (owner/manager, not tech).
+- **Address fields save through a single “Save details” mutation**, not per-input blur, so tabbing through the form cannot race two overlapping patches.
+- **`Property.center` is recomputed** from `turf.centroid` whenever the boundary is drawn or saved — it is not independently edited.
+- **No property-vs-property overlap rule.** Boundaries may sit next to each other; zone overlap remains the M4 property-scoped check.
+- **No `property_*` activity action** in the schema, so property writes skip the events collection rather than inventing a new enum value.
+- **GeomanDraw is shared** with zone editing; `editingId` is a layer key (property id here, zone id on `/zones`).

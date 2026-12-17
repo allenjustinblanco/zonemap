@@ -20,7 +20,7 @@ function layerToPolygon(layer: Layer): Polygon | null {
 type GeomanDrawProps = {
   /** When true, polygon draw is armed; finish by closing the ring. */
   drawing: boolean
-  /** Zone id currently in vertex-edit mode. */
+  /** Layer id currently in vertex-edit mode. */
   editingId: string | null
   layersRef: RefObject<Record<string, LeafletPolygon>>
   onDrawn: (polygon: Polygon) => void

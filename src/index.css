@@ -199,3 +199,7 @@
   stroke-dasharray: 6 4;
   cursor: default;
 }
+.property-boundary-selected {
+  stroke-width: 3;
+  stroke-dasharray: none;
+}

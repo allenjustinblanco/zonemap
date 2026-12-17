@@ -1,5 +1,6 @@
 import {
   ChartColumn,
+  LandPlot,
   LogOut,
   Map,
   Moon,
@@ -27,6 +28,7 @@ type NavItem = {
 /** Ungated nav items — visible to every active user. */
 const BASE_NAV: NavItem[] = [
   { to: '/zones', label: 'Zones', icon: Map },
+  { to: '/properties', label: 'Properties', icon: LandPlot },
   { to: '/work-orders', label: 'Work Orders', icon: Wrench },
   { to: '/parts', label: 'Parts', icon: Package },
   { to: '/reports', label: 'Reports', icon: ChartColumn },
@@ -35,7 +37,12 @@ const BASE_NAV: NavItem[] = [
 /** Gated nav items — only shown when the current user has the permission. */
 const GATED_NAV: NavItem[] = [
   { to: '/team', label: 'Team', icon: Users, permission: 'users.manage' },
-  { to: '/settings', label: 'Settings', icon: Settings, permission: 'company.settings' },
+  {
+    to: '/settings',
+    label: 'Settings',
+    icon: Settings,
+    permission: 'company.settings',
+  },
 ]
 
 type AppShellProps = {
@@ -63,10 +70,16 @@ export function AppShell({ isDark, onToggleDark }: AppShellProps) {
             <button
               type="button"
               onClick={onToggleDark}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-label={
+                isDark ? 'Switch to light mode' : 'Switch to dark mode'
+              }
               className="hover:bg-muted inline-flex h-11 w-11 items-center justify-center transition-colors"
             >
-              {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+              {isDark ? (
+                <Sun className="h-5 w-5" />
+              ) : (
+                <Moon className="h-5 w-5" />
+              )}
             </button>
             <button
               type="button"
@@ -78,7 +91,10 @@ export function AppShell({ isDark, onToggleDark }: AppShellProps) {
             </button>
           </div>
         </div>
-        <nav className="border-border flex overflow-x-auto border-t" aria-label="Main">
+        <nav
+          className="border-border flex overflow-x-auto border-t"
+          aria-label="Main"
+        >
           {navItems.map((item) => (
             <NavLink
               key={item.to}

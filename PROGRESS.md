@@ -9,7 +9,7 @@ Irrigation zone manager. Multi-tenant from day one. Mobile-first (375px).
 - [x] **M2: Auth & app shell** — auth store (Zustand persist, live-guarded storage), login (tenant → user picker, inactive disabled), role-aware shell/nav filtered by `can()`, RequireAuth/RequireAnon/RequirePermission guards, dark-mode toggle.
 - [x] **M3: Map & zone browsing** — Leaflet + Esri imagery, zone polygons, status colors, zone detail.
 - [x] **M4: Zone editing** — geoman polygon draw/edit, validation (non-overlap, inside boundary).
-- [ ] **M5: Properties** — property list/detail, boundary drawing.
+- [x] **M5: Properties** — property list/detail, boundary drawing.
 - [ ] **M6: Inspections** — inspection form, photo capture, zone status updates.
 - [ ] **M7: Work orders** — WO lifecycle, assignment, parts usage.
 - [ ] **M8: Parts & inventory** — catalog, stock adjustments.
@@ -52,3 +52,10 @@ Irrigation zone manager. Multi-tenant from day one. Mobile-first (375px).
 - New/edited polygons recompute `areaSqFt` via `zoneAreaSqft`; creates default to status `ok` and `Zone N` names. Rename on blur. Writes go through `useSaveZone` and log `zone_edited`.
 - Property filter select + dashed `--zone-selected` boundary while a property is chosen (required before Draw).
 - 52 tests green. Main chunk still >500 kB (now includes Geoman).
+
+### M5 — Properties (2026-12-16)
+- `/properties` in base nav (LandPlot): searchable list, map of dashed boundaries, selected property aside.
+- Create: name/address/city/state/zip + Geoman boundary draw; `center` is turf centroid. Edit boundary same as zones (Save/Cancel, `layerRevision` remount). Field edits save via Save details (one mutation, no on-blur races).
+- `validateBoundary`: ≥3 unique vertices and area ≥10 m². No inter-property overlap check.
+- Writes via `useSaveProperty` (no activity event — schema has no property action). View is ungated; draw/edit gated by `properties.manage`.
+- 59 tests green.

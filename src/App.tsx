@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell, RequirePermission } from '@/components/app-shell'
 import { useCurrentUser } from '@/data/hooks'
 import { LoginPage } from '@/pages/login-page'
+import { PropertiesPage } from '@/pages/properties-page'
 import { PlaceholderPage } from '@/pages/placeholder-page'
 import { ZonesPage } from '@/pages/zones-page'
 import { useAuthStore } from '@/lib/auth-store'
@@ -37,7 +38,9 @@ function RequireAnon({ children }: { children: ReactNode }) {
 }
 
 function App() {
-  const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains('dark'))
+  const [isDark, setIsDark] = useState(() =>
+    document.documentElement.classList.contains('dark'),
+  )
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark)
@@ -64,9 +67,16 @@ function App() {
           }
         >
           <Route path="/zones" element={<ZonesPage />} />
-          <Route path="/work-orders" element={<PlaceholderPage title="Work Orders" />} />
+          <Route path="/properties" element={<PropertiesPage />} />
+          <Route
+            path="/work-orders"
+            element={<PlaceholderPage title="Work Orders" />}
+          />
           <Route path="/parts" element={<PlaceholderPage title="Parts" />} />
-          <Route path="/reports" element={<PlaceholderPage title="Reports" />} />
+          <Route
+            path="/reports"
+            element={<PlaceholderPage title="Reports" />}
+          />
           <Route
             path="/team"
             element={

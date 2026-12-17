@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRepositories, listCompanies } from '@/data/repositories'
 import { useAuthStore } from '@/lib/auth-store'
-import type { User, Zone } from '@/data/schema'
+import type { Property, User, Zone } from '@/data/schema'
 
 /** Query keys are `[entity, companyId]` — tenant-scoped caches everywhere. */
 export const queryKeys = {
@@ -133,6 +133,29 @@ export function useSaveZone(companyId: string) {
           queryKey: queryKeys.events(companyId),
         }),
       ])
+    },
+  })
+}
+
+type PropertyWrite =
+  | { kind: 'create'; property: Property }
+  | { kind: 'update'; id: string; patch: Partial<Property> }
+
+/** Create or update a property. Callers validate the boundary before calling. */
+export function useSaveProperty(companyId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (input: PropertyWrite) => {
+      const repos = await getRepositories(companyId)
+      return input.kind === 'create'
+        ? repos.properties.create(input.property)
+        : repos.properties.update(input.id, input.patch)
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.properties(companyId),
+      })
     },
   })
 }
