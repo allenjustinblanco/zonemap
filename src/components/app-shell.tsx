@@ -1,5 +1,6 @@
 import {
   ChartColumn,
+  ClipboardCheck,
   LandPlot,
   LogOut,
   Map,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Navigate, NavLink, Outlet } from 'react-router-dom'
+import { OfflineBanner } from '@/components/offline-banner'
 import { useCurrentUser } from '@/data/hooks'
 import { useAuthStore } from '@/lib/auth-store'
 import { can, type Permission } from '@/lib/permissions'
@@ -29,6 +31,7 @@ type NavItem = {
 const BASE_NAV: NavItem[] = [
   { to: '/zones', label: 'Zones', icon: Map },
   { to: '/properties', label: 'Properties', icon: LandPlot },
+  { to: '/inspections', label: 'Inspect', icon: ClipboardCheck },
   { to: '/work-orders', label: 'Work Orders', icon: Wrench },
   { to: '/parts', label: 'Parts', icon: Package },
   { to: '/reports', label: 'Reports', icon: ChartColumn },
@@ -112,7 +115,8 @@ export function AppShell({ isDark, onToggleDark }: AppShellProps) {
           ))}
         </nav>
       </header>
-      <main className="flex flex-1 flex-col">
+      <OfflineBanner />
+      <main className="flex min-h-0 flex-1 flex-col">
         <Outlet />
       </main>
     </div>

@@ -62,3 +62,11 @@
 - **No property-vs-property overlap rule.** Boundaries may sit next to each other; zone overlap remains the M4 property-scoped check.
 - **No `property_*` activity action** in the schema, so property writes skip the events collection rather than inventing a new enum value.
 - **GeomanDraw is shared** with zone editing; `editingId` is a layer key (property id here, zone id on `/zones`).
+
+## M6–M12
+
+- **Mobile-first list/detail**: `ListDetail` shows the list until a row is selected, then replaces it on `< md` with a Back control. Map pages stack map (`~42vh`) over a bottom sheet instead of a `w-80` side panel. Inputs are `min-h-11` / `text-base` so iOS does not zoom.
+- **Inspection photos** are optional data URLs on the schema so seed records stay valid; capture uses the phone camera input.
+- **Closing a work order deducts stock** (fails loud if a line would go negative). Parts are only recorded on the WO until close.
+- **Offline queue is in-memory** — queued `run` closures cannot round-trip through IndexedDB.
+- **Firebase is a drop-in `Repository`**: Firestore collections named after the entity, `where('companyId','==', companyId)`. The module is code-split and only loaded when `VITE_DATA_SOURCE=firebase`.

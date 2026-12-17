@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Polygon as LeafletPolygon } from 'leaflet'
 import { MapContainer, Polygon, TileLayer, useMap } from 'react-leaflet'
@@ -34,6 +35,7 @@ import {
 import { GeomanDraw, readPolygonFromLayer } from '@/components/geoman-draw'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { SEARCH } from '@/lib/ui'
 
 /** All zone statuses as an ordered list, for the filter chips. */
 const ALL_STATUSES = Object.values(zoneStatusSchema.enum)
@@ -256,7 +258,7 @@ export function ZonesPage() {
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search zones…"
           aria-label="Search zones by name"
-          className="h-8 w-56 rounded-lg border border-border bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          className={SEARCH}
         />
         <select
           value={propertyId ?? ''}
@@ -267,7 +269,7 @@ export function ZonesPage() {
             setEditingId(null)
           }}
           aria-label="Filter by property"
-          className="h-8 max-w-56 rounded-lg border border-border bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          className={`${SEARCH} md:max-w-56`}
         >
           <option value="">All properties</option>
           {properties.map((property) => (
@@ -339,11 +341,11 @@ export function ZonesPage() {
         )}
       </div>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <MapContainer
           center={[29.76, -98.5]}
           zoom={8}
-          className="flex-1"
+          className="h-[42vh] w-full md:h-auto md:flex-1"
           aria-label="Zone map"
         >
           <TileLayer
@@ -396,7 +398,15 @@ export function ZonesPage() {
         </MapContainer>
 
         {selected && (
-          <aside className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-border bg-background p-4">
+          <aside className="flex max-h-[58vh] w-full shrink-0 flex-col gap-3 overflow-y-auto border-t border-border bg-background p-4 md:max-h-none md:w-80 md:border-t-0 md:border-l">
+            <button
+              type="button"
+              className="text-muted-foreground inline-flex min-h-11 items-center gap-2 self-start text-sm md:hidden"
+              onClick={() => selectZone(null)}
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </button>
             <div className="flex items-start justify-between gap-2">
               {canEdit ? (
                 <input

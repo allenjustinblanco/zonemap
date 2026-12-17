@@ -21,7 +21,9 @@ describe('tenant isolation', () => {
   it('lists exactly two companies sorted by name', async () => {
     const companies = await listCompanies()
     expect(companies).toHaveLength(2)
-    expect(companies.map((c) => c.name)).toEqual([...companies.map((c) => c.name)].sort())
+    expect(companies.map((c) => c.name)).toEqual(
+      [...companies.map((c) => c.name)].sort(),
+    )
   })
 
   it('users, properties and zones never leak across tenants', async () => {
@@ -196,7 +198,8 @@ describe('work order totals', () => {
         const part = partsById.get(line.partId)
         return part == null ? sum : sum + line.quantity * part.unitPrice
       }, 0)
-      const expected = Math.round((partsCost + wo.laborHours * wo.laborRate) * 100) / 100
+      const expected =
+        Math.round((partsCost + wo.laborHours * wo.laborRate) * 100) / 100
       return total === expected
     })
     expect(totalsMatch).toBe(true)
@@ -207,7 +210,10 @@ describe('work order totals', () => {
     const repos = await getRepositories(myga)
     const workOrders = await repos.workOrders.list()
     const partsById = new Map((await repos.parts.list()).map((p) => [p.id, p]))
-    const broken = { ...workOrders[0], parts: [{ partId: 'ghost-part', quantity: 1 }] }
+    const broken = {
+      ...workOrders[0],
+      parts: [{ partId: 'ghost-part', quantity: 1 }],
+    }
     expect(() => computeWorkOrderTotal(broken, partsById)).toThrow()
   })
 })

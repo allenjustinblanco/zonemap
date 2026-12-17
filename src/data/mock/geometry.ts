@@ -47,7 +47,8 @@ export function makeBoundary(
 ): Polygon {
   const { vertices = 24, radiusM = 150, jitter = 0.15 } = options
   const [lng, lat] = center
-  const metersPerDegLng = METERS_PER_DEGREE_LAT * Math.cos((lat * Math.PI) / 180)
+  const metersPerDegLng =
+    METERS_PER_DEGREE_LAT * Math.cos((lat * Math.PI) / 180)
   const ring: LngLat[] = []
   for (let i = 0; i < vertices; i++) {
     const angle = (2 * Math.PI * i) / vertices
@@ -61,7 +62,12 @@ export function makeBoundary(
   return { type: 'Polygon', coordinates: [ring] }
 }
 
-function rectRing(west: number, south: number, width: number, height: number): LngLat[] {
+function rectRing(
+  west: number,
+  south: number,
+  width: number,
+  height: number,
+): LngLat[] {
   return [
     [west, south],
     [west + width, south],
@@ -139,7 +145,12 @@ export function splitZones(
       const cell: Polygon = {
         type: 'Polygon',
         coordinates: [
-          rectRing(minLng + col * cellWidth, minLat + row * cellHeight, cellWidth, cellHeight),
+          rectRing(
+            minLng + col * cellWidth,
+            minLat + row * cellHeight,
+            cellWidth,
+            cellHeight,
+          ),
         ],
       }
       const intersection = turf.intersect(
@@ -147,10 +158,15 @@ export function splitZones(
       )
       if (intersection == null) continue // disjoint or edge-only contact
       const geometry = intersection.geometry as Polygon | MultiPolygon
-      const piece = geometry.type === 'MultiPolygon' ? largestPiece(geometry) : geometry
+      const piece =
+        geometry.type === 'MultiPolygon' ? largestPiece(geometry) : geometry
       const areaSqFt = sqmToSqft(turf.area(featureOf(piece)))
       if (areaSqFt < minAreaSqFt) continue // sliver
-      cells.push({ name: `${letters[col]}${row + 1}`, polygon: piece, areaSqFt })
+      cells.push({
+        name: `${letters[col]}${row + 1}`,
+        polygon: piece,
+        areaSqFt,
+      })
     }
   }
   return cells

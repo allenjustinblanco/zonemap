@@ -50,10 +50,18 @@ export function LoginPage({ isDark, onToggleDark }: LoginPageProps) {
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-3 p-4">
         {companyId === null ? (
           <>
-            <p className="text-muted-foreground text-sm">Choose your company to sign in.</p>
-            {companies.isLoading && <p className="text-muted-foreground text-sm">Loading companies…</p>}
+            <p className="text-muted-foreground text-sm">
+              Choose your company to sign in.
+            </p>
+            {companies.isLoading && (
+              <p className="text-muted-foreground text-sm">
+                Loading companies…
+              </p>
+            )}
             {companies.isError && (
-              <p className="text-destructive text-sm">Could not load companies. Try reloading.</p>
+              <p className="text-destructive text-sm">
+                Could not load companies. Try reloading.
+              </p>
             )}
             {companies.data?.map((company) => (
               <button
@@ -65,12 +73,16 @@ export function LoginPage({ isDark, onToggleDark }: LoginPageProps) {
                 <Building2 className="text-muted-foreground h-5 w-5 shrink-0" />
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate font-medium">{company.name}</span>
-                  <span className="text-muted-foreground text-xs">{company.timezone}</span>
+                  <span className="text-muted-foreground text-xs">
+                    {company.timezone}
+                  </span>
                 </span>
               </button>
             ))}
             {companies.data?.length === 0 && (
-              <p className="text-muted-foreground text-sm">No companies available.</p>
+              <p className="text-muted-foreground text-sm">
+                No companies available.
+              </p>
             )}
           </>
         ) : (
@@ -84,12 +96,17 @@ export function LoginPage({ isDark, onToggleDark }: LoginPageProps) {
               All companies
             </button>
             <p className="text-sm">
-              Signing in to <span className="font-medium">{selectedCompany?.name}</span> — choose
-              your user.
+              Signing in to{' '}
+              <span className="font-medium">{selectedCompany?.name}</span> —
+              choose your user.
             </p>
-            {users.isLoading && <p className="text-muted-foreground text-sm">Loading users…</p>}
+            {users.isLoading && (
+              <p className="text-muted-foreground text-sm">Loading users…</p>
+            )}
             {users.isError && (
-              <p className="text-destructive text-sm">Could not load users. Go back and retry.</p>
+              <p className="text-destructive text-sm">
+                Could not load users. Go back and retry.
+              </p>
             )}
             {users.data?.map((user) => (
               <button
@@ -101,7 +118,9 @@ export function LoginPage({ isDark, onToggleDark }: LoginPageProps) {
               >
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate font-medium">{user.name}</span>
-                  <span className="text-muted-foreground truncate text-xs">{user.email}</span>
+                  <span className="text-muted-foreground truncate text-xs">
+                    {user.email}
+                  </span>
                 </span>
                 <span className="border-border text-muted-foreground inline-flex shrink-0 items-center border px-2 py-0.5 text-xs">
                   {user.active ? ROLE_LABELS[user.role] : 'Inactive'}

@@ -1,7 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRepositories, listCompanies } from '@/data/repositories'
 import { useAuthStore } from '@/lib/auth-store'
-import type { Property, User, Zone } from '@/data/schema'
+import type {
+  Inspection,
+  Part,
+  Property,
+  User,
+  WorkOrder,
+  Zone,
+  ZoneStatus,
+} from '@/data/schema'
 
 /** Query keys are `[entity, companyId]` — tenant-scoped caches everywhere. */
 export const queryKeys = {
@@ -156,6 +164,171 @@ export function useSaveProperty(companyId: string) {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.properties(companyId),
       })
+    },
+  })
+}
+
+async function invalidate(
+  queryClient: ReturnType<typeof useQueryClient>,
+  companyId: string,
+  ...entities: Array<
+    'inspections' | 'zones' | 'events' | 'workOrders' | 'parts' | 'users'
+  >
+) {
+  await Promise.all(
+    entities.map((entity) =>
+      queryClient.invalidateQueries({ queryKey: queryKeys[entity](companyId) }),
+    ),
+  )
+}
+
+export function useRecordInspection(companyId: string) {
+  const queryClient = useQueryClient()
+  const userId = useAuthStore((s) => s.session?.userId)
+
+  return useMutation({
+    mutationFn: async (input: {
+      inspection: Inspection
+      zoneStatus: ZoneStatus
+    }) => {
+      const repos = await getRepositories(companyId)
+      const saved = await repos.inspections.create(input.inspection)
+      await repos.zones.update(saved.zoneId, { status: input.zoneStatus })
+      if (userId !== undefined) {
+        const now = new Date().toISOString()
+        await repos.events.create({
+          id: crypto.randomUUID(),
+          companyId,
+          userId,
+          action: 'inspection_created',
+          entityId: saved.id,
+          createdAt: now,
+        })
+        await repos.events.create({
+          id: crypto.randomUUID(),
+          companyId,
+          userId,
+          action: 'zone_status_changed',
+          entityId: saved.zoneId,
+          details: { status: input.zoneStatus },
+          createdAt: now,
+        })
+      }
+      return saved
+    },
+    onSuccess: async () => {
+      await invalidate(queryClient, companyId, 'inspections', 'zones', 'events')
+    },
+  })
+}
+
+export function useSaveWorkOrder(companyId: string) {
+  const queryClient = useQueryClient()
+  const userId = useAuthStore((s) => s.session?.userId)
+
+  return useMutation({
+    mutationFn: async (input: {
+      kind: 'create' | 'update'
+      workOrder?: WorkOrder
+      id?: string
+      patch?: Partial<WorkOrder>
+      event?: 'work_order_created' | 'work_order_assigned' | 'work_order_closed'
+      stock?: { partId: string; stock: number }[]
+    }) => {
+      const repos = await getRepositories(companyId)
+      const saved =
+        input.kind === 'create' && input.workOrder
+          ? await repos.workOrders.create(input.workOrder)
+          : await repos.workOrders.update(input.id ?? '', input.patch ?? {})
+      if (input.stock) {
+        for (const line of input.stock) {
+          await repos.parts.update(line.partId, { stock: line.stock })
+        }
+      }
+      if (userId !== undefined && input.event !== undefined) {
+        await repos.events.create({
+          id: crypto.randomUUID(),
+          companyId,
+          userId,
+          action: input.event,
+          entityId: saved.id,
+          createdAt: new Date().toISOString(),
+        })
+      }
+      return saved
+    },
+    onSuccess: async () => {
+      await invalidate(queryClient, companyId, 'workOrders', 'parts', 'events')
+    },
+  })
+}
+
+export function useSavePart(companyId: string) {
+  const queryClient = useQueryClient()
+  const userId = useAuthStore((s) => s.session?.userId)
+
+  return useMutation({
+    mutationFn: async (input: {
+      kind: 'create' | 'update'
+      part?: Part
+      id?: string
+      patch?: Partial<Part>
+      stockEvent?: boolean
+    }) => {
+      const repos = await getRepositories(companyId)
+      const saved =
+        input.kind === 'create' && input.part
+          ? await repos.parts.create(input.part)
+          : await repos.parts.update(input.id ?? '', input.patch ?? {})
+      if (userId !== undefined && input.stockEvent) {
+        await repos.events.create({
+          id: crypto.randomUUID(),
+          companyId,
+          userId,
+          action: 'part_stock_adjusted',
+          entityId: saved.id,
+          details: { stock: saved.stock },
+          createdAt: new Date().toISOString(),
+        })
+      }
+      return saved
+    },
+    onSuccess: async () => {
+      await invalidate(queryClient, companyId, 'parts', 'events')
+    },
+  })
+}
+
+export function useSaveUser(companyId: string) {
+  const queryClient = useQueryClient()
+  const userId = useAuthStore((s) => s.session?.userId)
+
+  return useMutation({
+    mutationFn: async (input: {
+      kind: 'create' | 'update'
+      user?: User
+      id?: string
+      patch?: Partial<User>
+    }) => {
+      const repos = await getRepositories(companyId)
+      const saved =
+        input.kind === 'create' && input.user
+          ? await repos.users.create(input.user)
+          : await repos.users.update(input.id ?? '', input.patch ?? {})
+      if (userId !== undefined && input.kind === 'create') {
+        await repos.events.create({
+          id: crypto.randomUUID(),
+          companyId,
+          userId,
+          action: 'user_invited',
+          entityId: saved.id,
+          createdAt: new Date().toISOString(),
+        })
+      }
+      return saved
+    },
+    onSuccess: async () => {
+      await invalidate(queryClient, companyId, 'users', 'events')
     },
   })
 }

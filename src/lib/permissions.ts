@@ -34,13 +34,23 @@ const MANAGER: readonly Permission[] = [
   'reports.view',
 ]
 
-const TECH: readonly Permission[] = ['zones.edit', 'workOrders.create', 'reports.view']
+const TECH: readonly Permission[] = [
+  'zones.edit',
+  'workOrders.create',
+  'reports.view',
+]
 
 const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   owner: OWNER,
   manager: MANAGER,
   tech: TECH,
 }
+
+export function permissionsForRole(role: UserRole): readonly Permission[] {
+  return ROLE_PERMISSIONS[role]
+}
+
+export const ALL_PERMISSIONS: readonly Permission[] = OWNER
 
 /**
  * Single source of truth for authorization. Inactive users are denied

@@ -10,13 +10,13 @@ Irrigation zone manager. Multi-tenant from day one. Mobile-first (375px).
 - [x] **M3: Map & zone browsing** — Leaflet + Esri imagery, zone polygons, status colors, zone detail.
 - [x] **M4: Zone editing** — geoman polygon draw/edit, validation (non-overlap, inside boundary).
 - [x] **M5: Properties** — property list/detail, boundary drawing.
-- [ ] **M6: Inspections** — inspection form, photo capture, zone status updates.
-- [ ] **M7: Work orders** — WO lifecycle, assignment, parts usage.
-- [ ] **M8: Parts & inventory** — catalog, stock adjustments.
-- [ ] **M9: Reports & PDF** — recharts dashboards, @react-pdf export, signature capture.
-- [ ] **M10: Teams & permissions** — user management, role matrix.
-- [ ] **M11: Offline & PWA** — vite-plugin-pwa, offline queue sync.
-- [ ] **M12: Firebase backend** — modular Firebase repos behind same interface, env-driven switch.
+- [x] **M6: Inspections** — inspection form, photo capture, zone status updates.
+- [x] **M7: Work orders** — WO lifecycle, assignment, parts usage.
+- [x] **M8: Parts & inventory** — catalog, stock adjustments.
+- [x] **M9: Reports & PDF** — recharts dashboards, @react-pdf export, signature capture.
+- [x] **M10: Teams & permissions** — user management, role matrix.
+- [x] **M11: Offline & PWA** — vite-plugin-pwa, offline queue sync.
+- [x] **M12: Firebase backend** — modular Firebase repos behind same interface, env-driven switch.
 
 ## Log
 
@@ -59,3 +59,26 @@ Irrigation zone manager. Multi-tenant from day one. Mobile-first (375px).
 - `validateBoundary`: ≥3 unique vertices and area ≥10 m². No inter-property overlap check.
 - Writes via `useSaveProperty` (no activity event — schema has no property action). View is ungated; draw/edit gated by `properties.manage`.
 - 59 tests green.
+
+### M6 — Inspections (2026-12-16)
+- `/inspections` (nav label Inspect): mobile list/detail. New inspection picks zone, result, notes, findings, camera photos (`capture="environment"` as data URLs on optional `photos`).
+- Saving maps pass/partial/fail → zone ok/attention/broken and logs `inspection_created` + `zone_status_changed`.
+
+### M7 — Work orders (2026-12-16)
+- Create (open), assign (moves open → in_progress), add part lines, labor hours, close deducts stock via `stockDeltasForClose`. Permissions: create / assign / close.
+
+### M8 — Parts & inventory (2026-12-16)
+- Catalog list + stock adjust (integer delta, never below 0). New part for `parts.adjustStock`. Logs `part_stock_adjusted`.
+
+### M9 — Reports & PDF (2026-12-16)
+- Zone-status bar chart (recharts), inspection/WO/low-stock totals. Times via `Intl` in the company timezone. PDF via `@react-pdf/renderer`; optional signature pad.
+
+### M10 — Teams & permissions (2026-12-16)
+- Invite user, change role, activate/deactivate. Role matrix table (`permissionsForRole`). Settings page shows tenant + data source.
+
+### M11 — Offline & PWA (2026-12-16)
+- `vite-plugin-pwa` generateSW, precache raised to 5 MiB. In-memory mutation queue + `OfflineBanner` flushes on `online`. Closures cannot be serialized to idb.
+
+### M12 — Firebase backend (2026-12-16)
+- `VITE_DATA_SOURCE=firebase` switches `getRepositories` to Firestore repos (dynamic import). Missing keys reject with a clear error; mock remains the default.
+- 76 tests green.

@@ -4,18 +4,20 @@ import { AppShell, RequirePermission } from '@/components/app-shell'
 import { useCurrentUser } from '@/data/hooks'
 import { LoginPage } from '@/pages/login-page'
 import { PropertiesPage } from '@/pages/properties-page'
-import { PlaceholderPage } from '@/pages/placeholder-page'
+import { InspectionsPage } from '@/pages/inspections-page'
+import { WorkOrdersPage } from '@/pages/work-orders-page'
+import { PartsPage } from '@/pages/parts-page'
+import { ReportsPage } from '@/pages/reports-page'
+import { TeamPage } from '@/pages/team-page'
+import { SettingsPage } from '@/pages/settings-page'
 import { ZonesPage } from '@/pages/zones-page'
 import { useAuthStore } from '@/lib/auth-store'
 
-/** Redirects to /login when signed out; clears stale sessions that never resolve. */
 function RequireAuth({ children }: { children: ReactNode }) {
   const session = useAuthStore((s) => s.session)
   const signOut = useAuthStore((s) => s.signOut)
   const { user, isLoading } = useCurrentUser()
 
-  // A session pointing at a user that no longer exists would bounce between
-  // RequireAuth and RequireAnon forever — drop it instead.
   useEffect(() => {
     if (session !== null && user === undefined && !isLoading) {
       signOut()
@@ -28,7 +30,6 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
-/** Redirects to /zones when already signed in. */
 function RequireAnon({ children }: { children: ReactNode }) {
   const session = useAuthStore((s) => s.session)
   if (session !== null) {
@@ -68,20 +69,22 @@ function App() {
         >
           <Route path="/zones" element={<ZonesPage />} />
           <Route path="/properties" element={<PropertiesPage />} />
-          <Route
-            path="/work-orders"
-            element={<PlaceholderPage title="Work Orders" />}
-          />
-          <Route path="/parts" element={<PlaceholderPage title="Parts" />} />
+          <Route path="/inspections" element={<InspectionsPage />} />
+          <Route path="/work-orders" element={<WorkOrdersPage />} />
+          <Route path="/parts" element={<PartsPage />} />
           <Route
             path="/reports"
-            element={<PlaceholderPage title="Reports" />}
+            element={
+              <RequirePermission permission="reports.view">
+                <ReportsPage />
+              </RequirePermission>
+            }
           />
           <Route
             path="/team"
             element={
               <RequirePermission permission="users.manage">
-                <PlaceholderPage title="Team" />
+                <TeamPage />
               </RequirePermission>
             }
           />
@@ -89,7 +92,7 @@ function App() {
             path="/settings"
             element={
               <RequirePermission permission="company.settings">
-                <PlaceholderPage title="Settings" />
+                <SettingsPage />
               </RequirePermission>
             }
           />

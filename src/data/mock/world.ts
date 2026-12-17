@@ -123,11 +123,31 @@ const WORK_ORDER_NOTES = [
 
 // Hill Country tenant: one property per city, real-ish centers and zips.
 const HC_PROPERTY_LOCATIONS = [
-  { city: 'New Braunfels', center: [-98.1245, 29.703] as [number, number], zip: '78130' },
-  { city: 'Fredericksburg', center: [-98.872, 30.2752] as [number, number], zip: '78624' },
-  { city: 'Boerne', center: [-98.7319, 29.7958] as [number, number], zip: '78006' },
-  { city: 'Bandera', center: [-99.2501, 29.7553] as [number, number], zip: '78003' },
-  { city: 'Kerrville', center: [-99.1403, 30.0475] as [number, number], zip: '78028' },
+  {
+    city: 'New Braunfels',
+    center: [-98.1245, 29.703] as [number, number],
+    zip: '78130',
+  },
+  {
+    city: 'Fredericksburg',
+    center: [-98.872, 30.2752] as [number, number],
+    zip: '78624',
+  },
+  {
+    city: 'Boerne',
+    center: [-98.7319, 29.7958] as [number, number],
+    zip: '78006',
+  },
+  {
+    city: 'Bandera',
+    center: [-99.2501, 29.7553] as [number, number],
+    zip: '78003',
+  },
+  {
+    city: 'Kerrville',
+    center: [-99.1403, 30.0475] as [number, number],
+    zip: '78028',
+  },
 ] as const
 
 const ZONE_STATUS_WEIGHTS: readonly (readonly [ZoneStatus, number])[] = [
@@ -137,24 +157,32 @@ const ZONE_STATUS_WEIGHTS: readonly (readonly [ZoneStatus, number])[] = [
   ['off', 7],
 ]
 
-const INSPECTION_STATUS_WEIGHTS: readonly (readonly ['pass' | 'partial' | 'fail', number])[] = [
+const INSPECTION_STATUS_WEIGHTS: readonly (readonly [
+  'pass' | 'partial' | 'fail',
+  number,
+])[] = [
   ['pass', 70],
   ['partial', 20],
   ['fail', 10],
 ]
 
-const SEVERITY_WEIGHTS: readonly (readonly ['low' | 'medium' | 'high', number])[] = [
+const SEVERITY_WEIGHTS: readonly (readonly [
+  'low' | 'medium' | 'high',
+  number,
+])[] = [
   ['low', 50],
   ['medium', 35],
   ['high', 15],
 ]
 
-const WORK_ORDER_STATUS_WEIGHTS: readonly (readonly ['open' | 'in_progress' | 'closed', number])[] =
-  [
-    ['closed', 55],
-    ['in_progress', 25],
-    ['open', 20],
-  ]
+const WORK_ORDER_STATUS_WEIGHTS: readonly (readonly [
+  'open' | 'in_progress' | 'closed',
+  number,
+])[] = [
+  ['closed', 55],
+  ['in_progress', 25],
+  ['open', 20],
+]
 
 const STOCK_WEIGHTS: readonly (readonly [number, number])[] = [
   [0, 15],
@@ -228,16 +256,20 @@ function makeUsers(
 
 function makePart(companyId: string): Part {
   const type = faker.helpers.arrayElement(PART_TYPE_NAMES)
-  const model = `${faker.string.alphanumeric({ length: 3, casing: 'upper' })}${faker.number.int({
-    min: 10,
-    max: 99,
-  })}`
+  const model = `${faker.string.alphanumeric({ length: 3, casing: 'upper' })}${faker.number.int(
+    {
+      min: 10,
+      max: 99,
+    },
+  )}`
   return {
     id: faker.string.uuid(),
     companyId,
     name: `${type} ${model}`,
     sku: faker.string.alphanumeric({ length: 8, casing: 'upper' }),
-    unitPrice: Math.round(parseFloat(faker.commerce.price({ min: 2, max: 400 })) * 100) / 100,
+    unitPrice:
+      Math.round(parseFloat(faker.commerce.price({ min: 2, max: 400 })) * 100) /
+      100,
     stock: pickWeighted(STOCK_WEIGHTS),
     category: faker.helpers.arrayElement(PART_CATEGORIES),
   }
@@ -247,7 +279,9 @@ function makePart(companyId: string): Part {
 // World
 // ---------------------------------------------------------------------------
 
-export function createMockWorld(options: CreateMockWorldOptions = {}): MockWorld {
+export function createMockWorld(
+  options: CreateMockWorldOptions = {},
+): MockWorld {
   const seed = options.seed ?? DEFAULT_SEED
   const now = options.now ?? DEFAULT_NOW
   faker.seed(seed)
@@ -256,7 +290,12 @@ export function createMockWorld(options: CreateMockWorldOptions = {}): MockWorld
   const rng = makeRng(seed)
   const iso = (ms: number): string => new Date(ms).toISOString()
   const withinDays = (maxDays: number): string =>
-    faker.date.between({ from: new Date(nowMs - maxDays * DAY_MS), to: new Date(nowMs) }).toISOString()
+    faker.date
+      .between({
+        from: new Date(nowMs - maxDays * DAY_MS),
+        to: new Date(nowMs),
+      })
+      .toISOString()
 
   // --- companies ---
   const myga: Company = {
@@ -275,24 +314,42 @@ export function createMockWorld(options: CreateMockWorldOptions = {}): MockWorld
   // --- users ---
   const mygaUsers = makeUsers(
     myga.id,
-    ['owner', 'manager', 'manager', ...Array.from({ length: 14 }, () => 'tech' as const)],
+    [
+      'owner',
+      'manager',
+      'manager',
+      ...Array.from({ length: 14 }, () => 'tech' as const),
+    ],
     'myga-irrigation.com',
     withinDays,
   )
   // Exactly one inactive tech in MYGA.
-  const techIndices = mygaUsers.flatMap((u, i) => (u.role === 'tech' ? [i] : []))
-  mygaUsers[techIndices[faker.number.int({ min: 0, max: techIndices.length - 1 })]].active = false
+  const techIndices = mygaUsers.flatMap((u, i) =>
+    u.role === 'tech' ? [i] : [],
+  )
+  mygaUsers[
+    techIndices[faker.number.int({ min: 0, max: techIndices.length - 1 })]
+  ].active = false
 
   const hcUsers = makeUsers(
     hc.id,
-    ['owner', 'manager', 'manager', ...Array.from({ length: 5 }, () => 'tech' as const)],
+    [
+      'owner',
+      'manager',
+      'manager',
+      ...Array.from({ length: 5 }, () => 'tech' as const),
+    ],
     'hcsprinkler.com',
     withinDays,
   )
 
   // --- properties ---
   const mygaPropertyNames = faker.helpers
-    .shuffle(PROPERTY_PREFIXES.flatMap((p) => PROPERTY_SUFFIXES.map((s) => `${p} ${s}`)))
+    .shuffle(
+      PROPERTY_PREFIXES.flatMap((p) =>
+        PROPERTY_SUFFIXES.map((s) => `${p} ${s}`),
+      ),
+    )
     .slice(0, 21)
   const mygaProperties: Property[] = mygaPropertyNames.map((name) => {
     const center: [number, number] = [
@@ -314,7 +371,11 @@ export function createMockWorld(options: CreateMockWorldOptions = {}): MockWorld
   })
 
   const hcPropertyNames = faker.helpers
-    .shuffle(PROPERTY_PREFIXES.flatMap((p) => PROPERTY_SUFFIXES.map((s) => `${p} ${s}`)))
+    .shuffle(
+      PROPERTY_PREFIXES.flatMap((p) =>
+        PROPERTY_SUFFIXES.map((s) => `${p} ${s}`),
+      ),
+    )
     .slice(0, 5)
   const hcProperties: Property[] = HC_PROPERTY_LOCATIONS.map((loc, i) => ({
     id: faker.string.uuid(),
@@ -381,13 +442,18 @@ export function createMockWorld(options: CreateMockWorldOptions = {}): MockWorld
       const inspector = faker.helpers.arrayElement(pool)
       const status = pickWeighted(INSPECTION_STATUS_WEIGHTS)
       const findingCount =
-        status === 'pass' ? faker.number.int({ min: 0, max: 1 }) : faker.number.int({ min: 1, max: 3 })
-      const findings: InspectionFinding[] = Array.from({ length: findingCount }, () => ({
-        id: faker.string.uuid(),
-        note: faker.helpers.arrayElement(FINDING_NOTES),
-        severity: pickWeighted(SEVERITY_WEIGHTS),
-        resolved: faker.datatype.boolean(),
-      }))
+        status === 'pass'
+          ? faker.number.int({ min: 0, max: 1 })
+          : faker.number.int({ min: 1, max: 3 })
+      const findings: InspectionFinding[] = Array.from(
+        { length: findingCount },
+        () => ({
+          id: faker.string.uuid(),
+          note: faker.helpers.arrayElement(FINDING_NOTES),
+          severity: pickWeighted(SEVERITY_WEIGHTS),
+          resolved: faker.datatype.boolean(),
+        }),
+      )
       inspections.push({
         id: faker.string.uuid(),
         companyId,
@@ -416,7 +482,12 @@ export function createMockWorld(options: CreateMockWorldOptions = {}): MockWorld
       const createdAt = withinDays(180)
       const closedAt =
         status === 'closed'
-          ? faker.date.between({ from: new Date(Date.parse(createdAt)), to: new Date(nowMs) }).toISOString()
+          ? faker.date
+              .between({
+                from: new Date(Date.parse(createdAt)),
+                to: new Date(nowMs),
+              })
+              .toISOString()
           : undefined
       const lineCount = pickWeighted([
         [0, 20],
@@ -433,7 +504,10 @@ export function createMockWorld(options: CreateMockWorldOptions = {}): MockWorld
         companyId,
         zoneId: zone.id,
         createdById: faker.helpers.arrayElement(creators).id,
-        assignedToId: status === 'open' ? undefined : faker.helpers.arrayElement(assigners).id,
+        assignedToId:
+          status === 'open'
+            ? undefined
+            : faker.helpers.arrayElement(assigners).id,
         status,
         parts: lines,
         laborHours: faker.number.int({ min: 0, max: 16 }) / 2,
@@ -453,13 +527,27 @@ export function createMockWorld(options: CreateMockWorldOptions = {}): MockWorld
   ] as const) {
     const pool = activeByCompany(companyId)
     const pools: Record<ActivityAction, string[]> = {
-      zone_status_changed: zones.filter((z) => z.companyId === companyId).map((z) => z.id),
-      zone_edited: zones.filter((z) => z.companyId === companyId).map((z) => z.id),
-      inspection_created: inspections.filter((x) => x.companyId === companyId).map((x) => x.id),
-      work_order_created: workOrders.filter((w) => w.companyId === companyId).map((w) => w.id),
-      work_order_assigned: workOrders.filter((w) => w.companyId === companyId).map((w) => w.id),
-      work_order_closed: workOrders.filter((w) => w.companyId === companyId).map((w) => w.id),
-      part_stock_adjusted: (companyId === myga.id ? mygaParts : hcParts).map((p) => p.id),
+      zone_status_changed: zones
+        .filter((z) => z.companyId === companyId)
+        .map((z) => z.id),
+      zone_edited: zones
+        .filter((z) => z.companyId === companyId)
+        .map((z) => z.id),
+      inspection_created: inspections
+        .filter((x) => x.companyId === companyId)
+        .map((x) => x.id),
+      work_order_created: workOrders
+        .filter((w) => w.companyId === companyId)
+        .map((w) => w.id),
+      work_order_assigned: workOrders
+        .filter((w) => w.companyId === companyId)
+        .map((w) => w.id),
+      work_order_closed: workOrders
+        .filter((w) => w.companyId === companyId)
+        .map((w) => w.id),
+      part_stock_adjusted: (companyId === myga.id ? mygaParts : hcParts).map(
+        (p) => p.id,
+      ),
       user_invited: pool.map((u) => u.id),
     }
     for (let i = 0; i < count; i++) {
@@ -469,7 +557,9 @@ export function createMockWorld(options: CreateMockWorldOptions = {}): MockWorld
         companyId,
         userId: faker.helpers.arrayElement(pool).id,
         action,
-        entityId: faker.datatype.boolean() ? faker.helpers.arrayElement(pools[action]) : undefined,
+        entityId: faker.datatype.boolean()
+          ? faker.helpers.arrayElement(pools[action])
+          : undefined,
         details: faker.datatype.boolean() ? { source: 'mock' } : undefined,
         createdAt: withinDays(90),
       })

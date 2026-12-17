@@ -47,7 +47,9 @@ describe('createMockWorld seed determinism', () => {
 describe('mock world volumes', () => {
   const world = createMockWorld()
   const myga = world.companies.find((c) => c.name === 'MYGA Irrigation')
-  const hc = world.companies.find((c) => c.name === 'Hill Country Sprinkler Co.')
+  const hc = world.companies.find(
+    (c) => c.name === 'Hill Country Sprinkler Co.',
+  )
 
   it('creates both tenant companies', () => {
     expect(myga).toBeDefined()
@@ -70,7 +72,9 @@ describe('mock world volumes', () => {
 
   it('MYGA has 21 San Antonio properties and ~416 zones (slivers dropped)', () => {
     const mygaZones = world.zones.filter((z) => z.companyId === myga!.id)
-    expect(world.properties.filter((p) => p.companyId === myga!.id)).toHaveLength(21)
+    expect(
+      world.properties.filter((p) => p.companyId === myga!.id),
+    ).toHaveLength(21)
     // 21 properties × 20 grid cells = 420, minus sliver cells dropped by the
     // generator; assert a range, not an exact count.
     expect(mygaZones.length).toBeGreaterThanOrEqual(400)
@@ -78,7 +82,9 @@ describe('mock world volumes', () => {
   })
 
   it('Hill Country has 5 properties and 60 zones (4×3 grid)', () => {
-    expect(world.properties.filter((p) => p.companyId === hc!.id)).toHaveLength(5)
+    expect(world.properties.filter((p) => p.companyId === hc!.id)).toHaveLength(
+      5,
+    )
     expect(world.zones.filter((z) => z.companyId === hc!.id)).toHaveLength(60)
   })
 
@@ -121,14 +127,19 @@ describe('zone geometry', () => {
       for (let i = 0; i < zones.length; i += 1) {
         for (let j = i + 1; j < zones.length; j += 1) {
           const intersection = turf.intersect(
-            turf.featureCollection([zoneFeature(zones[i]), zoneFeature(zones[j])]),
+            turf.featureCollection([
+              zoneFeature(zones[i]),
+              zoneFeature(zones[j]),
+            ]),
           )
           // Adjacent grid cells share exact edges: `intersect` returns null for
           // edge-sharing polygons, so null means "no overlap" here.
-          const overlapArea = intersection === null ? 0 : turf.area(intersection)
-          expect(overlapArea, `zones ${zones[i].id} / ${zones[j].id} overlap`).toBeLessThan(
-            OVERLAP_AREA_M2,
-          )
+          const overlapArea =
+            intersection === null ? 0 : turf.area(intersection)
+          expect(
+            overlapArea,
+            `zones ${zones[i].id} / ${zones[j].id} overlap`,
+          ).toBeLessThan(OVERLAP_AREA_M2)
           checkedPairs += 1
         }
       }
@@ -152,9 +163,10 @@ describe('zone geometry', () => {
       const zoneArea = turf.area(zoneFeature(zone))
       // turf's booleanWithin gives false negatives on edge-sharing polygons,
       // so containment is asserted by area, not by predicate.
-      expect(coveredArea, `zone ${zone.id} not contained`).toBeGreaterThanOrEqual(
-        zoneArea - OVERLAP_AREA_M2,
-      )
+      expect(
+        coveredArea,
+        `zone ${zone.id} not contained`,
+      ).toBeGreaterThanOrEqual(zoneArea - OVERLAP_AREA_M2)
     }
   })
 })

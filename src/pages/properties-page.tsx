@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Polygon as LeafletPolygon } from 'leaflet'
 import { MapContainer, Polygon, TileLayer, useMap } from 'react-leaflet'
@@ -376,9 +377,12 @@ export function PropertiesPage() {
         )}
       </div>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <ul
-          className="flex w-72 shrink-0 flex-col overflow-y-auto border-r border-border"
+          className={cn(
+            'flex max-h-[32vh] w-full shrink-0 flex-col overflow-y-auto border-b border-border md:max-h-none md:w-64 md:border-b-0 md:border-r',
+            (selectedId !== null || creating) && 'hidden md:flex',
+          )}
           aria-label="Properties"
         >
           {filtered.map((property) => {
@@ -406,7 +410,7 @@ export function PropertiesPage() {
         <MapContainer
           center={[29.76, -98.5]}
           zoom={8}
-          className="flex-1"
+          className="h-[36vh] w-full md:h-auto md:flex-1"
           aria-label="Property map"
         >
           <TileLayer
@@ -469,7 +473,15 @@ export function PropertiesPage() {
         </MapContainer>
 
         {showAside && (
-          <aside className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-border bg-background p-4">
+          <aside className="flex max-h-[50vh] w-full shrink-0 flex-col gap-3 overflow-y-auto border-t border-border bg-background p-4 md:max-h-none md:w-80 md:border-t-0 md:border-l">
+            <button
+              type="button"
+              className="text-muted-foreground inline-flex min-h-11 items-center gap-2 self-start text-sm md:hidden"
+              onClick={() => selectProperty(null)}
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </button>
             <h2 className="text-lg font-semibold tracking-tight">
               {creating ? 'New property' : selected?.name}
             </h2>

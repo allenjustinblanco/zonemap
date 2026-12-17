@@ -106,6 +106,8 @@ export const inspectionSchema = z.object({
   status: inspectionStatusSchema,
   notes: z.string(),
   findings: z.array(inspectionFindingSchema),
+  /** Data-URL snapshots from the phone camera; omitted on seed records. */
+  photos: z.array(z.string()).optional(),
 })
 export type Inspection = z.infer<typeof inspectionSchema>
 

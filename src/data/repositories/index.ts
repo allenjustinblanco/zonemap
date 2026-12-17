@@ -21,6 +21,7 @@ import {
 } from '@/data/schema'
 import { createMemoryRepository } from './memory'
 import type { Repository, Repositories } from './types'
+import { dataSource, firebaseConfigured } from '@/data/source'
 
 /** Single shared mock world for the whole session (one seed, one "now"). */
 let world: ReturnType<typeof createMockWorld> | undefined
@@ -43,7 +44,9 @@ async function tenantRepo<T extends { id: string; companyId: string }>(
 ): Promise<Repository<T>> {
   const repo = createMemoryRepository(schema)
   await Promise.all(
-    all.filter((item) => item.companyId === companyId).map((item) => repo.create(item)),
+    all
+      .filter((item) => item.companyId === companyId)
+      .map((item) => repo.create(item)),
   )
   return repo
 }
@@ -52,8 +55,18 @@ const cache = new Map<string, Promise<Repositories>>()
 
 /** Repositories scoped to one company. The mock backend is a single world;
  *  the repository layer hides that from the UI. Returns a promise so the
- *  Firebase backend (M2) can drop in behind the same signature. */
+ *  Firebase backend can drop in behind the same signature. */
 export function getRepositories(companyId: string): Promise<Repositories> {
+  if (dataSource() === 'firebase') {
+    if (!firebaseConfigured()) {
+      return Promise.reject(
+        new Error('Firebase is selected but VITE_FIREBASE_* keys are missing.'),
+      )
+    }
+    return import('./firebase').then((mod) =>
+      mod.getFirebaseRepositories(companyId),
+    )
+  }
   let pending = cache.get(companyId)
   if (!pending) {
     pending = buildRepositories(companyId)
@@ -67,12 +80,28 @@ async function buildRepositories(companyId: string): Promise<Repositories> {
   const repos: Repositories = {
     companyId,
     users: await tenantRepo<User>(w.users, companyId, userSchema),
-    properties: await tenantRepo<Property>(w.properties, companyId, propertySchema),
+    properties: await tenantRepo<Property>(
+      w.properties,
+      companyId,
+      propertySchema,
+    ),
     zones: await tenantRepo<Zone>(w.zones, companyId, zoneSchema),
-    inspections: await tenantRepo<Inspection>(w.inspections, companyId, inspectionSchema),
-    workOrders: await tenantRepo<WorkOrder>(w.workOrders, companyId, workOrderSchema),
+    inspections: await tenantRepo<Inspection>(
+      w.inspections,
+      companyId,
+      inspectionSchema,
+    ),
+    workOrders: await tenantRepo<WorkOrder>(
+      w.workOrders,
+      companyId,
+      workOrderSchema,
+    ),
     parts: await tenantRepo<Part>(w.parts, companyId, partSchema),
-    events: await tenantRepo<ActivityEvent>(w.events, companyId, activityEventSchema),
+    events: await tenantRepo<ActivityEvent>(
+      w.events,
+      companyId,
+      activityEventSchema,
+    ),
   }
   return repos
 }
