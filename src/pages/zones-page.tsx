@@ -37,7 +37,7 @@ import {
   statusLabel,
   validateZone,
   zoneAreaSqft,
-  zonePathClass,
+  zonePathStyle,
   zonesBounds,
 } from '@/lib/zones'
 import { GeomanDraw, readPolygonFromLayer } from '@/components/geoman-draw'
@@ -291,7 +291,7 @@ export function ZonesPage() {
             zip: property.zip,
           },
     )
-    if (id === undefined) selectZone(null)
+    selectZone(null)
   }
 
   const startCreateProperty = () => {
@@ -844,7 +844,7 @@ export function ZonesPage() {
                     }}
                     positions={polygonToLatLngs(zone)}
                     pathOptions={{
-                      className: zonePathClass(zone.status, isSelected),
+                      ...zonePathStyle(zone.status, isSelected),
                       pmIgnore: !canEdit,
                     }}
                     eventHandlers={{

@@ -30,6 +30,20 @@ export function zonePathClass(status: ZoneStatus, selected: boolean): string {
   return selected ? `${base} zone-path-selected` : base
 }
 
+/** Leaflet Path options so fill/stroke do not depend on CSS beating SVG attributes. */
+export function zonePathStyle(status: ZoneStatus, selected: boolean) {
+  const fill = `var(--zone-${status})`
+  return {
+    className: zonePathClass(status, selected),
+    color: selected ? 'var(--zone-selected)' : fill,
+    fillColor: fill,
+    fillOpacity: selected ? 0.65 : 0.45,
+    weight: selected ? 3 : 2,
+    fill: true,
+    stroke: true,
+  }
+}
+
 export type ZoneFilters = {
   status?: ZoneStatus
   propertyId?: string

@@ -11,6 +11,7 @@ import {
   validateZone,
   zoneAreaSqft,
   zonePathClass,
+  zonePathStyle,
   zonesBounds,
 } from '@/lib/zones'
 
@@ -55,6 +56,8 @@ describe('zonePathClass', () => {
     expect(zonePathClass('broken', false)).toBe('zone-path-broken')
     expect(zonePathClass('off', false)).toBe('zone-path-off')
     expect(zonePathClass('ok', true)).toBe('zone-path-ok zone-path-selected')
+    expect(zonePathStyle('broken', false).fillColor).toBe('var(--zone-broken)')
+    expect(zonePathStyle('ok', true).color).toBe('var(--zone-selected)')
     for (const status of STATUS_LIST) {
       expect(zonePathClass(status, true)).toContain('zone-path-selected')
     }
