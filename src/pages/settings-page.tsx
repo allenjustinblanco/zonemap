@@ -19,7 +19,7 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 pb-20 md:pb-4">
       <h1 className="text-lg font-semibold">Settings</h1>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-sm">
         <dt className="text-muted-foreground">Company</dt>

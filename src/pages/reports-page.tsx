@@ -1,37 +1,116 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Document, Page, Text, pdf } from '@react-pdf/renderer'
 import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts'
-import SignatureCanvas from 'react-signature-canvas'
 import {
   useCompanies,
   useCurrentUser,
   useInspections,
   useParts,
+  useProperties,
   useWorkOrders,
   useZones,
 } from '@/data/hooks'
 import { useAuthStore } from '@/lib/auth-store'
 import { can } from '@/lib/permissions'
 import {
+  datedForReport,
   formatInTimeZone,
   inspectionStatusCounts,
   lowStockParts,
   workOrderStatusCounts,
   zoneStatusCounts,
+  zonesForReport,
 } from '@/lib/reports'
 import { Button } from '@/components/ui/button'
+import { FIELD, PAGE } from '@/lib/ui'
+
+type SignPadHandle = {
+  clear: () => void
+  isEmpty: () => boolean
+  toDataURL: () => string
+}
+
+function SignPad({ padRef }: { padRef: RefObject<SignPadHandle | null> }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (canvas === null) return
+    const ctx = canvas.getContext('2d')
+    if (ctx === null) return
+    const ratio = window.devicePixelRatio || 1
+    let drawing = false
+    let empty = true
+
+    const resize = () => {
+      const box = canvas.getBoundingClientRect()
+      canvas.width = Math.max(1, Math.floor(box.width * ratio))
+      canvas.height = Math.max(1, Math.floor(box.height * ratio))
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+      ctx.strokeStyle = getComputedStyle(canvas).color
+      ctx.lineWidth = 2
+      ctx.lineCap = 'round'
+      empty = true
+    }
+    resize()
+
+    const point = (event: PointerEvent) => {
+      const box = canvas.getBoundingClientRect()
+      return { x: event.clientX - box.left, y: event.clientY - box.top }
+    }
+    const onDown = (event: PointerEvent) => {
+      drawing = true
+      canvas.setPointerCapture(event.pointerId)
+      const p = point(event)
+      ctx.beginPath()
+      ctx.moveTo(p.x, p.y)
+    }
+    const onMove = (event: PointerEvent) => {
+      if (!drawing) return
+      const p = point(event)
+      ctx.lineTo(p.x, p.y)
+      ctx.stroke()
+      empty = false
+    }
+    const onUp = () => {
+      drawing = false
+    }
+
+    canvas.addEventListener('pointerdown', onDown)
+    canvas.addEventListener('pointermove', onMove)
+    canvas.addEventListener('pointerup', onUp)
+    padRef.current = {
+      clear: () => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height)
+        empty = true
+      },
+      isEmpty: () => empty,
+      toDataURL: () => canvas.toDataURL(),
+    }
+    return () => {
+      canvas.removeEventListener('pointerdown', onDown)
+      canvas.removeEventListener('pointermove', onMove)
+      canvas.removeEventListener('pointerup', onUp)
+      padRef.current = null
+    }
+  }, [padRef])
+
+  return <canvas ref={canvasRef} className="h-full w-full touch-none" />
+}
 
 function ReportPdf({
   companyName,
   timeZone,
+  scopeLabel,
   zones,
   inspections,
   workOrders,
@@ -40,6 +119,7 @@ function ReportPdf({
 }: {
   companyName: string
   timeZone: string
+  scopeLabel: string
   zones: ReturnType<typeof zoneStatusCounts>
   inspections: ReturnType<typeof inspectionStatusCounts>
   workOrders: ReturnType<typeof workOrderStatusCounts>
@@ -52,6 +132,7 @@ function ReportPdf({
         <Text style={{ fontSize: 18, marginBottom: 8 }}>
           {companyName} — ZoneMap report
         </Text>
+        <Text style={{ marginBottom: 8 }}>{scopeLabel}</Text>
         <Text style={{ marginBottom: 16 }}>
           Generated {formatInTimeZone(new Date().toISOString(), timeZone)} (
           {timeZone})
@@ -82,40 +163,100 @@ export function ReportsPage() {
   const { user } = useCurrentUser()
   const companies = useCompanies()
   const zonesQuery = useZones(companyId)
+  const propertiesQuery = useProperties(companyId)
   const inspectionsQuery = useInspections(companyId)
   const workOrdersQuery = useWorkOrders(companyId)
   const partsQuery = useParts(companyId)
-  const pad = useRef<SignatureCanvas>(null)
+  const pad = useRef<SignPadHandle | null>(null)
   const [signature, setSignature] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [propertyId, setPropertyId] = useState<string | undefined>()
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
 
   const allowed = user !== undefined && can(user, 'reports.view')
   const company = companies.data?.find((item) => item.id === companyId)
   const timeZone = company?.timezone ?? 'America/Chicago'
 
-  const zoneCounts = useMemo(
-    () => zoneStatusCounts(zonesQuery.data ?? []),
+  const properties = useMemo(
+    () =>
+      [...(propertiesQuery.data ?? [])].sort((a, b) =>
+        a.name.localeCompare(b.name),
+      ),
+    [propertiesQuery.data],
+  )
+  const zonePropertyById = useMemo(
+    () => new Map((zonesQuery.data ?? []).map((z) => [z.id, z.propertyId])),
     [zonesQuery.data],
   )
+  const scopedZones = useMemo(
+    () => zonesForReport(zonesQuery.data ?? [], propertyId),
+    [zonesQuery.data, propertyId],
+  )
+  const scopedInspections = useMemo(
+    () =>
+      datedForReport(
+        inspectionsQuery.data ?? [],
+        (item) => item.date,
+        { propertyId, from, to },
+        zonePropertyById,
+      ),
+    [inspectionsQuery.data, propertyId, from, to, zonePropertyById],
+  )
+  const scopedOrders = useMemo(
+    () =>
+      datedForReport(
+        workOrdersQuery.data ?? [],
+        (item) => item.createdAt,
+        { propertyId, from, to },
+        zonePropertyById,
+      ),
+    [workOrdersQuery.data, propertyId, from, to, zonePropertyById],
+  )
+  const zoneCounts = useMemo(() => zoneStatusCounts(scopedZones), [scopedZones])
   const inspectionCounts = useMemo(
-    () => inspectionStatusCounts(inspectionsQuery.data ?? []),
-    [inspectionsQuery.data],
+    () => inspectionStatusCounts(scopedInspections),
+    [scopedInspections],
   )
   const woCounts = useMemo(
-    () => workOrderStatusCounts(workOrdersQuery.data ?? []),
-    [workOrdersQuery.data],
+    () => workOrderStatusCounts(scopedOrders),
+    [scopedOrders],
   )
   const low = useMemo(
     () => lowStockParts(partsQuery.data ?? []),
     [partsQuery.data],
   )
+  const propertyName =
+    propertyId === undefined
+      ? 'All properties'
+      : (properties.find((p) => p.id === propertyId)?.name ?? 'Property')
+  const rangeLabel =
+    from === '' && to === ''
+      ? 'All dates'
+      : `${from === '' ? '…' : from} → ${to === '' ? '…' : to}`
+  const scopeLabel = `${propertyName} · ${rangeLabel}`
 
   const chartData = [
-    { name: 'OK', value: zoneCounts.ok },
-    { name: 'Attention', value: zoneCounts.attention },
-    { name: 'Broken', value: zoneCounts.broken },
-    { name: 'Off', value: zoneCounts.off },
+    { name: 'OK', value: zoneCounts.ok, fill: 'var(--zone-ok)' },
+    {
+      name: 'Attention',
+      value: zoneCounts.attention,
+      fill: 'var(--zone-attention)',
+    },
+    { name: 'Broken', value: zoneCounts.broken, fill: 'var(--zone-broken)' },
+    { name: 'Off', value: zoneCounts.off, fill: 'var(--zone-off)' },
   ]
+
+  const loading =
+    zonesQuery.isPending ||
+    inspectionsQuery.isPending ||
+    workOrdersQuery.isPending ||
+    partsQuery.isPending
+  const loadError =
+    zonesQuery.isError ||
+    inspectionsQuery.isError ||
+    workOrdersQuery.isError ||
+    partsQuery.isError
 
   if (!allowed) {
     return (
@@ -131,6 +272,7 @@ export function ReportsPage() {
         <ReportPdf
           companyName={company?.name ?? 'Company'}
           timeZone={timeZone}
+          scopeLabel={scopeLabel}
           zones={zoneCounts}
           inspections={inspectionCounts}
           workOrders={woCounts}
@@ -152,14 +294,58 @@ export function ReportsPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+    <div className={PAGE}>
       <h1 className="text-lg font-semibold">Reports</h1>
       <p className="text-muted-foreground text-sm">
         Times shown in {timeZone}.{' '}
         {formatInTimeZone(new Date().toISOString(), timeZone)}
       </p>
+      <div className="flex flex-col gap-2">
+        <select
+          value={propertyId ?? ''}
+          onChange={(event) =>
+            setPropertyId(
+              event.target.value === '' ? undefined : event.target.value,
+            )
+          }
+          aria-label="Filter by property"
+          className={FIELD}
+        >
+          <option value="">All properties</option>
+          {properties.map((property) => (
+            <option key={property.id} value={property.id}>
+              {property.name}
+            </option>
+          ))}
+        </select>
+        <div className="flex flex-wrap gap-2">
+          <label className="text-muted-foreground flex min-w-0 flex-1 flex-col gap-1 text-xs">
+            From
+            <input
+              type="date"
+              value={from}
+              onChange={(event) => setFrom(event.target.value)}
+              className={FIELD}
+            />
+          </label>
+          <label className="text-muted-foreground flex min-w-0 flex-1 flex-col gap-1 text-xs">
+            To
+            <input
+              type="date"
+              value={to}
+              onChange={(event) => setTo(event.target.value)}
+              className={FIELD}
+            />
+          </label>
+        </div>
+        <p className="text-muted-foreground text-xs">{scopeLabel}</p>
+      </div>
       {error && <p className="text-destructive text-sm">{error}</p>}
-      <div className="h-56 w-full min-w-0">
+      {loadError && (
+        <p className="text-destructive text-sm">Could not load report data.</p>
+      )}
+      {loading && <p className="text-muted-foreground text-sm">Loading…</p>}
+      <div className="h-[14rem] w-full min-w-0 shrink-0">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
             data={chartData}
@@ -169,7 +355,11 @@ export function ReportsPage() {
             <XAxis dataKey="name" />
             <YAxis allowDecimals={false} />
             <Tooltip />
-            <Bar dataKey="value" fill="var(--color-primary)" />
+            <Bar dataKey="value">
+              {chartData.map((row) => (
+                <Cell key={row.name} fill={row.fill} />
+              ))}
+            </Bar>
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -184,21 +374,22 @@ export function ReportsPage() {
         </li>
         <li>
           Low stock (≤5):{' '}
-          {low.length === 0 ? 'none' : low.map((p) => p.name).join(', ')}
+          {low.length === 0
+            ? 'none'
+            : `${low.length} parts — ${low
+                .slice(0, 4)
+                .map((p) => p.name)
+                .join(', ')}${low.length > 4 ? '…' : ''}`}
         </li>
       </ul>
       <div className="flex flex-col gap-2">
         <p className="text-sm font-medium">Sign off</p>
         <div className="border-border h-32 w-full max-w-md border">
-          <SignatureCanvas
-            ref={pad}
-            penColor="currentColor"
-            canvasProps={{ className: 'h-full w-full touch-none' }}
-          />
+          <SignPad padRef={pad} />
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
-            className="min-h-11"
+            size="touch"
             variant="outline"
             onClick={() => {
               pad.current?.clear()
@@ -208,7 +399,7 @@ export function ReportsPage() {
             Clear signature
           </Button>
           <Button
-            className="min-h-11"
+            size="touch"
             variant="outline"
             onClick={() => {
               const data = pad.current?.toDataURL()
@@ -223,7 +414,8 @@ export function ReportsPage() {
         )}
       </div>
       <Button
-        className="min-h-11 w-full max-w-md"
+        size="touch"
+        className="w-full max-w-md"
         onClick={() => void exportPdf()}
       >
         Download PDF

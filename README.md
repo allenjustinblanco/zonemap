@@ -11,6 +11,8 @@ npm run dev
 
 Sign in by picking a company (MYGA Irrigation or Hill Country Sprinkler Co.) then a user. Inactive users are listed but disabled.
 
+Live: https://allenjustinblanco.github.io/zonemap/
+
 ```bash
 npm run typecheck && npm run lint && npm test && npm run build
 ```

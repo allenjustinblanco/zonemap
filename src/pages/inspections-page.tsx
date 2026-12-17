@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import {
   inspectionStatusSchema,
   type Inspection,
@@ -9,6 +10,7 @@ import {
 import {
   useCurrentUser,
   useInspections,
+  useProperties,
   useRecordInspection,
   useZones,
 } from '@/data/hooks'
@@ -22,6 +24,7 @@ import { formatDate } from '@/lib/zones'
 import { FIELD, SEARCH } from '@/lib/ui'
 import { ListDetail } from '@/components/list-detail'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 const STATUSES = Object.values(inspectionStatusSchema.enum)
 
@@ -39,18 +42,22 @@ export function InspectionsPage() {
   const userId = useAuthStore((s) => s.session?.userId ?? '')
   const { user } = useCurrentUser()
   const inspectionsQuery = useInspections(companyId)
+  const propertiesQuery = useProperties(companyId)
   const zonesQuery = useZones(companyId)
   const record = useRecordInspection(companyId)
+  const [searchParams] = useSearchParams()
+  const seededZone = searchParams.get('zone') ?? ''
 
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<
     InspectionStatus | undefined
   >()
+  const [propertyFilter, setPropertyFilter] = useState<string | undefined>()
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState(seededZone !== '')
   const [error, setError] = useState<string | null>(null)
 
-  const [zoneId, setZoneId] = useState('')
+  const [zoneId, setZoneId] = useState(seededZone)
   const [status, setStatus] = useState<InspectionStatus>('pass')
   const [notes, setNotes] = useState('')
   const [findingNote, setFindingNote] = useState('')
@@ -62,9 +69,24 @@ export function InspectionsPage() {
       [...(zonesQuery.data ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
     [zonesQuery.data],
   )
+  const properties = useMemo(
+    () =>
+      [...(propertiesQuery.data ?? [])].sort((a, b) =>
+        a.name.localeCompare(b.name),
+      ),
+    [propertiesQuery.data],
+  )
   const zoneNameById = useMemo(
     () => new Map(zones.map((z) => [z.id, z.name])),
     [zones],
+  )
+  const zonePropertyById = useMemo(
+    () => new Map(zones.map((z) => [z.id, z.propertyId])),
+    [zones],
+  )
+  const propertyNameById = useMemo(
+    () => new Map(properties.map((p) => [p.id, p.name])),
+    [properties],
   )
   const inspections = useMemo(() => {
     const list = [...(inspectionsQuery.data ?? [])]
@@ -75,10 +97,18 @@ export function InspectionsPage() {
     () =>
       filterInspections(
         inspections,
-        { status: statusFilter, query },
+        { status: statusFilter, propertyId: propertyFilter, query },
         zoneNameById,
+        zonePropertyById,
       ),
-    [inspections, statusFilter, query, zoneNameById],
+    [
+      inspections,
+      statusFilter,
+      propertyFilter,
+      query,
+      zoneNameById,
+      zonePropertyById,
+    ],
   )
   const selected = inspections.find((item) => item.id === selectedId) ?? null
 
@@ -151,23 +181,44 @@ export function InspectionsPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-2 border-b border-border p-3',
+          selectedVisible && 'hidden md:flex',
+        )}
+      >
         <input
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search inspections…"
           aria-label="Search inspections"
-          className={SEARCH}
+          className={`${SEARCH} min-w-0 flex-1`}
         />
+        <select
+          value={propertyFilter ?? ''}
+          onChange={(event) =>
+            setPropertyFilter(
+              event.target.value === '' ? undefined : event.target.value,
+            )
+          }
+          aria-label="Filter by property"
+          className={`${FIELD} md:w-56`}
+        >
+          <option value="">All properties</option>
+          {properties.map((property) => (
+            <option key={property.id} value={property.id}>
+              {property.name}
+            </option>
+          ))}
+        </select>
         <div
           className="flex flex-wrap gap-1"
           role="group"
           aria-label="Filter by result"
         >
           <Button
-            size="sm"
-            className="min-h-11 md:min-h-7"
+            size="touch"
             variant={statusFilter === undefined ? 'default' : 'outline'}
             onClick={() => setStatusFilter(undefined)}
           >
@@ -176,8 +227,7 @@ export function InspectionsPage() {
           {STATUSES.map((value) => (
             <Button
               key={value}
-              size="sm"
-              className="min-h-11 md:min-h-7"
+              size="touch"
               variant={statusFilter === value ? 'default' : 'outline'}
               onClick={() =>
                 setStatusFilter(statusFilter === value ? undefined : value)
@@ -187,7 +237,11 @@ export function InspectionsPage() {
             </Button>
           ))}
         </div>
-        <Button size="sm" className="min-h-11 md:min-h-7" onClick={startCreate}>
+        <Button
+          size="touch"
+
+          onClick={startCreate}
+        >
           New inspection
         </Button>
         {error && <p className="text-destructive w-full text-sm">{error}</p>}
@@ -221,7 +275,10 @@ export function InspectionsPage() {
                   </span>
                   <span className="text-muted-foreground text-xs">
                     {inspectionStatusLabel(inspection.status)} ·{' '}
-                    {formatDate(inspection.date)}
+                    {propertyNameById.get(
+                      zonePropertyById.get(inspection.zoneId) ?? '',
+                    ) ?? 'Site'}{' '}
+                    · {formatDate(inspection.date)}
                   </span>
                 </button>
               </li>

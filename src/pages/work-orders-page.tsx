@@ -8,6 +8,7 @@ import {
 import {
   useCurrentUser,
   useParts,
+  useProperties,
   useSaveWorkOrder,
   useUsers,
   useWorkOrders,
@@ -26,6 +27,7 @@ import {
 import { formatDate } from '@/lib/zones'
 import { ListDetail } from '@/components/list-detail'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 const STATUSES = Object.values(workOrderStatusSchema.enum)
 
@@ -34,6 +36,7 @@ export function WorkOrdersPage() {
   const userId = useAuthStore((s) => s.session?.userId ?? '')
   const { user } = useCurrentUser()
   const ordersQuery = useWorkOrders(companyId)
+  const propertiesQuery = useProperties(companyId)
   const zonesQuery = useZones(companyId)
   const partsQuery = useParts(companyId)
   const usersQuery = useUsers(companyId)
@@ -47,6 +50,8 @@ export function WorkOrdersPage() {
   const [statusFilter, setStatusFilter] = useState<
     WorkOrderStatus | undefined
   >()
+  const [propertyFilter, setPropertyFilter] = useState<string | undefined>()
+  const [assigneeFilter, setAssigneeFilter] = useState<string>('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -71,9 +76,24 @@ export function WorkOrdersPage() {
     () => (usersQuery.data ?? []).filter((item) => item.active),
     [usersQuery.data],
   )
+  const properties = useMemo(
+    () =>
+      [...(propertiesQuery.data ?? [])].sort((a, b) =>
+        a.name.localeCompare(b.name),
+      ),
+    [propertiesQuery.data],
+  )
   const zoneNameById = useMemo(
     () => new Map(zones.map((z) => [z.id, z.name])),
     [zones],
+  )
+  const zonePropertyById = useMemo(
+    () => new Map(zones.map((z) => [z.id, z.propertyId])),
+    [zones],
+  )
+  const propertyNameById = useMemo(
+    () => new Map(properties.map((p) => [p.id, p.name])),
+    [properties],
   )
   const userNameById = useMemo(
     () => new Map(users.map((u) => [u.id, u.name])),
@@ -87,8 +107,30 @@ export function WorkOrdersPage() {
   }, [ordersQuery.data])
   const filtered = useMemo(
     () =>
-      filterWorkOrders(orders, { status: statusFilter, query }, zoneNameById),
-    [orders, statusFilter, query, zoneNameById],
+      filterWorkOrders(
+        orders,
+        {
+          status: statusFilter,
+          propertyId: propertyFilter,
+          assignedToId:
+            assigneeFilter === '' || assigneeFilter === 'unassigned'
+              ? undefined
+              : assigneeFilter,
+          unassigned: assigneeFilter === 'unassigned',
+          query,
+        },
+        zoneNameById,
+        zonePropertyById,
+      ),
+    [
+      orders,
+      statusFilter,
+      propertyFilter,
+      assigneeFilter,
+      query,
+      zoneNameById,
+      zonePropertyById,
+    ],
   )
   const selected = orders.find((item) => item.id === selectedId) ?? null
 
@@ -137,19 +179,55 @@ export function WorkOrdersPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-2 border-b border-border p-3',
+          selectedVisible && 'hidden md:flex',
+        )}
+      >
         <input
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search work orders…"
           aria-label="Search work orders"
-          className={SEARCH}
+          className={`${SEARCH} min-w-0 flex-1`}
         />
+        <select
+          value={propertyFilter ?? ''}
+          onChange={(event) =>
+            setPropertyFilter(
+              event.target.value === '' ? undefined : event.target.value,
+            )
+          }
+          aria-label="Filter by property"
+          className={`${FIELD} md:w-56`}
+        >
+          <option value="">All properties</option>
+          {properties.map((property) => (
+            <option key={property.id} value={property.id}>
+              {property.name}
+            </option>
+          ))}
+        </select>
+        <select
+          value={assigneeFilter}
+          onChange={(event) => setAssigneeFilter(event.target.value)}
+          aria-label="Filter by assignee"
+          className={`${FIELD} md:w-56`}
+        >
+          <option value="">Anyone</option>
+          <option value="unassigned">Unassigned</option>
+          {users.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
         <div className="flex flex-wrap gap-1">
           <Button
-            size="sm"
-            className="min-h-11 md:min-h-7"
+            size="touch"
+
             variant={statusFilter === undefined ? 'default' : 'outline'}
             onClick={() => setStatusFilter(undefined)}
           >
@@ -158,8 +236,8 @@ export function WorkOrdersPage() {
           {STATUSES.map((value) => (
             <Button
               key={value}
-              size="sm"
-              className="min-h-11 md:min-h-7"
+              size="touch"
+
               variant={statusFilter === value ? 'default' : 'outline'}
               onClick={() =>
                 setStatusFilter(statusFilter === value ? undefined : value)
@@ -171,8 +249,8 @@ export function WorkOrdersPage() {
         </div>
         {canCreate && (
           <Button
-            size="sm"
-            className="min-h-11 md:min-h-7"
+            size="touch"
+
             onClick={() => {
               setCreating(true)
               setSelectedId(null)
@@ -211,7 +289,10 @@ export function WorkOrdersPage() {
                   </span>
                   <span className="text-muted-foreground text-xs">
                     {workOrderStatusLabel(order.status)} ·{' '}
-                    {formatDate(order.createdAt)}
+                    {propertyNameById.get(
+                      zonePropertyById.get(order.zoneId) ?? '',
+                    ) ?? 'Site'}{' '}
+                    · {formatDate(order.createdAt)}
                   </span>
                 </button>
               </li>

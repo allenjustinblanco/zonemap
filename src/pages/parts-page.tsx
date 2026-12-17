@@ -5,9 +5,11 @@ import { useCurrentUser, useParts, useSavePart } from '@/data/hooks'
 import { useAuthStore } from '@/lib/auth-store'
 import { can } from '@/lib/permissions'
 import { FIELD, SEARCH } from '@/lib/ui'
+import { filterParts, type PartStockFilter } from '@/lib/parts'
 import { formatUsd } from '@/lib/work-orders'
 import { ListDetail } from '@/components/list-detail'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 export function PartsPage() {
   const companyId = useAuthStore((s) => s.session?.companyId ?? '')
@@ -17,6 +19,8 @@ export function PartsPage() {
   const canAdjust = user !== undefined && can(user, 'parts.adjustStock')
 
   const [query, setQuery] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState<string | undefined>()
+  const [stockFilter, setStockFilter] = useState<PartStockFilter | undefined>()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -34,16 +38,19 @@ export function PartsPage() {
     list.sort((a, b) => a.name.localeCompare(b.name))
     return list
   }, [partsQuery.data])
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (q === '') return parts
-    return parts.filter(
-      (part) =>
-        part.name.toLowerCase().includes(q) ||
-        part.sku.toLowerCase().includes(q) ||
-        part.category.toLowerCase().includes(q),
-    )
-  }, [parts, query])
+  const categories = useMemo(() => {
+    const names = new Set(parts.map((part) => part.category))
+    return [...names].sort((a, b) => a.localeCompare(b))
+  }, [parts])
+  const filtered = useMemo(
+    () =>
+      filterParts(parts, {
+        query,
+        category: categoryFilter,
+        stock: stockFilter,
+      }),
+    [parts, query, categoryFilter, stockFilter],
+  )
   const selected = parts.find((part) => part.id === selectedId) ?? null
 
   const fail = (reason: unknown) => {
@@ -54,19 +61,75 @@ export function PartsPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-2 border-b border-border p-3',
+          selectedVisible && 'hidden md:flex',
+        )}
+      >
         <input
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search parts…"
           aria-label="Search parts"
-          className={SEARCH}
+          className={`${SEARCH} min-w-0 flex-1`}
         />
+        <select
+          value={categoryFilter ?? ''}
+          onChange={(event) =>
+            setCategoryFilter(
+              event.target.value === '' ? undefined : event.target.value,
+            )
+          }
+          aria-label="Filter by category"
+          className={`${FIELD} md:w-44`}
+        >
+          <option value="">All categories</option>
+          {categories.map((category) => (
+            <option key={category} value={category}>
+              {category}
+            </option>
+          ))}
+        </select>
+        <div
+          className="flex flex-wrap gap-1"
+          role="group"
+          aria-label="Filter by stock"
+        >
+          <Button
+            size="touch"
+            variant={stockFilter === undefined ? 'default' : 'outline'}
+            aria-pressed={stockFilter === undefined}
+            onClick={() => setStockFilter(undefined)}
+          >
+            All
+          </Button>
+          <Button
+            size="touch"
+            variant={stockFilter === 'low' ? 'default' : 'outline'}
+            aria-pressed={stockFilter === 'low'}
+            onClick={() =>
+              setStockFilter(stockFilter === 'low' ? undefined : 'low')
+            }
+          >
+            Low
+          </Button>
+          <Button
+            size="touch"
+            variant={stockFilter === 'out' ? 'default' : 'outline'}
+            aria-pressed={stockFilter === 'out'}
+            onClick={() =>
+              setStockFilter(stockFilter === 'out' ? undefined : 'out')
+            }
+          >
+            Out
+          </Button>
+        </div>
         {canAdjust && (
           <Button
-            size="sm"
-            className="min-h-11 md:min-h-7"
+            size="touch"
+
             onClick={() => {
               setCreating(true)
               setSelectedId(null)

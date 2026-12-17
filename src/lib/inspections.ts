@@ -26,6 +26,7 @@ export function zoneStatusFromInspection(status: InspectionStatus): ZoneStatus {
 export type InspectionFilters = {
   status?: InspectionStatus
   zoneId?: string
+  propertyId?: string
   query?: string
 }
 
@@ -33,6 +34,7 @@ export function filterInspections(
   inspections: Inspection[],
   filters: InspectionFilters,
   zoneNameById: ReadonlyMap<string, string>,
+  zonePropertyById?: ReadonlyMap<string, string>,
 ): Inspection[] {
   const query = filters.query?.trim().toLowerCase()
   return inspections.filter((inspection) => {
@@ -40,6 +42,12 @@ export function filterInspections(
       return false
     if (filters.zoneId !== undefined && inspection.zoneId !== filters.zoneId)
       return false
+    if (
+      filters.propertyId !== undefined &&
+      zonePropertyById?.get(inspection.zoneId) !== filters.propertyId
+    ) {
+      return false
+    }
     if (query !== undefined && query !== '') {
       const zoneName = zoneNameById.get(inspection.zoneId) ?? ''
       const hay = `${zoneName} ${inspection.notes}`.toLowerCase()

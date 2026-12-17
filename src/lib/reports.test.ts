@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { Part, Zone } from '@/data/schema'
 import {
   formatInTimeZone,
+  inDateRange,
   inspectionStatusCounts,
   lowStockParts,
   workOrderStatusCounts,
   zoneStatusCounts,
+  zonesForReport,
 } from '@/lib/reports'
 
 describe('zoneStatusCounts', () => {
@@ -64,5 +66,27 @@ describe('formatInTimeZone', () => {
     const text = formatInTimeZone('2026-12-15T18:00:00.000Z', 'America/Chicago')
     expect(text).toMatch(/Dec/)
     expect(text).toMatch(/2026/)
+  })
+})
+
+describe('inDateRange', () => {
+  it('keeps instants on the inclusive from/to calendar days', () => {
+    expect(
+      inDateRange('2026-12-15T18:00:00.000Z', '2026-12-15', '2026-12-15'),
+    ).toBe(true)
+    expect(
+      inDateRange('2026-12-14T18:00:00.000Z', '2026-12-15', undefined),
+    ).toBe(false)
+  })
+})
+
+describe('zonesForReport', () => {
+  it('optionally keeps one property', () => {
+    const zones = [
+      { propertyId: 'a', status: 'ok' },
+      { propertyId: 'b', status: 'broken' },
+    ] as Zone[]
+    expect(zonesForReport(zones).length).toBe(2)
+    expect(zonesForReport(zones, 'b')).toHaveLength(1)
   })
 })

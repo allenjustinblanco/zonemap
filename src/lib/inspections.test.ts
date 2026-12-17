@@ -56,5 +56,13 @@ describe('filterInspections', () => {
     expect(filterInspections(items, { query: 'solenoid' }, names)[0].id).toBe(
       'i2',
     )
+    const properties = new Map([
+      ['z1', 'prop-a'],
+      ['z2', 'prop-b'],
+    ])
+    expect(
+      filterInspections(items, { propertyId: 'prop-b' }, names, properties)[0]
+        .id,
+    ).toBe('i2')
   })
 })

@@ -1,19 +1,27 @@
-import { ArrowLeft } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Polygon as LeafletPolygon } from 'leaflet'
+import {
+  ArrowLeft,
+  LandPlot,
+  LocateFixed,
+  SlidersHorizontal,
+} from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import type { Map as LeafletMap, Polygon as LeafletPolygon } from 'leaflet'
 import { MapContainer, Polygon, TileLayer, useMap } from 'react-leaflet'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import 'leaflet/dist/leaflet.css'
 import '@/lib/geoman-shim'
 import '@geoman-io/leaflet-geoman-free'
 import {
   zoneStatusSchema,
   type Polygon as ZonePolygon,
+  type Property,
   type Zone,
   type ZoneStatus,
 } from '@/data/schema'
 import {
   useCurrentUser,
   useProperties,
+  useSaveProperty,
   useSaveZone,
   useZones,
 } from '@/data/hooks'
@@ -35,9 +43,21 @@ import {
 import { GeomanDraw, readPolygonFromLayer } from '@/components/geoman-draw'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { SEARCH } from '@/lib/ui'
+import { zoneStatusCounts } from '@/lib/reports'
+import {
+  formatAddress,
+  polygonCenter,
+  validateBoundary,
+} from '@/lib/properties'
+import { SEARCH, MAP_CHROME, FIELD } from '@/lib/ui'
 
-/** All zone statuses as an ordered list, for the filter chips. */
+const emptyPropertyDraft = {
+  name: '',
+  address: '',
+  city: '',
+  state: 'TX',
+  zip: '',
+}
 const ALL_STATUSES = Object.values(zoneStatusSchema.enum)
 
 /** Status badge classes — theme colors only, mapped from `--zone-*` vars. */
@@ -51,13 +71,13 @@ const badgeClasses: Record<ZoneStatus, string> = {
 /** Fits the view to the filtered zones and keeps the map sized to its box. */
 function MapBridge({
   bounds,
+  focusBounds,
 }: {
   bounds: [[number, number], [number, number]] | null
+  focusBounds: [[number, number], [number, number]] | null
 }) {
   const map = useMap()
 
-  // The detail panel opening/closing resizes the container without a window
-  // resize event — Leaflet only reacts to the latter, so observe the box.
   useEffect(() => {
     const observer = new ResizeObserver(() => map.invalidateSize())
     observer.observe(map.getContainer())
@@ -70,7 +90,53 @@ function MapBridge({
     }
   }, [map, bounds])
 
+  useEffect(() => {
+    if (focusBounds !== null) {
+      map.fitBounds(focusBounds, { padding: [48, 48], maxZoom: 19 })
+    }
+  }, [map, focusBounds])
+
   return null
+}
+
+function MapCapture({ mapRef }: { mapRef: RefObject<LeafletMap | null> }) {
+  const map = useMap()
+  useEffect(() => {
+    mapRef.current = map
+    const el = map.getContainer()
+    el.setAttribute('aria-label', 'Zone map')
+    el.setAttribute('role', 'application')
+    return () => {
+      mapRef.current = null
+    }
+  }, [map, mapRef])
+  return null
+}
+
+function readStoredProperty(companyId: string): string | undefined {
+  if (companyId === '') return undefined
+  try {
+    const value = sessionStorage.getItem(`zonemap-property:${companyId}`)
+    return value === null || value === '' ? undefined : value
+  } catch {
+    return undefined
+  }
+}
+
+function writeStoredProperty(
+  companyId: string,
+  propertyId: string | undefined,
+) {
+  if (companyId === '') return
+  try {
+    if (propertyId === undefined) {
+      sessionStorage.removeItem(`zonemap-property:${companyId}`)
+    } else {
+      sessionStorage.setItem(`zonemap-property:${companyId}`, propertyId)
+    }
+  } catch {
+    /* private mode */
+  }
 }
 
 function propertyBounds(
@@ -89,11 +155,18 @@ export function ZonesPage() {
   const zonesQuery = useZones(companyId)
   const propertiesQuery = useProperties(companyId)
   const saveZone = useSaveZone(companyId)
+  const saveProperty = useSaveProperty(companyId)
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const mapRef = useRef<LeafletMap | null>(null)
 
   const canEdit = user !== undefined && can(user, 'zones.edit')
+  const canManage = user !== undefined && can(user, 'properties.manage')
 
   const [statusFilter, setStatusFilter] = useState<ZoneStatus | undefined>()
-  const [propertyId, setPropertyId] = useState<string | undefined>()
+  const [propertyId, setPropertyId] = useState<string | undefined>(() =>
+    readStoredProperty(companyId),
+  )
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [drawing, setDrawing] = useState(false)
@@ -101,6 +174,22 @@ export function ZonesPage() {
   const [error, setError] = useState<string | null>(null)
   const [draftName, setDraftName] = useState('')
   const [layerRevision, setLayerRevision] = useState(0)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [listOpen, setListOpen] = useState(false)
+  const [propertiesOpen, setPropertiesOpen] = useState(
+    searchParams.get('sites') === '1',
+  )
+  const [creatingProperty, setCreatingProperty] = useState(false)
+  const [drawingBoundary, setDrawingBoundary] = useState(false)
+  const [editingPropertyId, setEditingPropertyId] = useState<string | null>(
+    null,
+  )
+  const [propertyDraft, setPropertyDraft] = useState(emptyPropertyDraft)
+  const [pendingBoundary, setPendingBoundary] = useState<ZonePolygon | null>(
+    null,
+  )
+  const [siteQuery, setSiteQuery] = useState('')
+  const [editingSite, setEditingSite] = useState(false)
 
   const layersRef = useRef<Record<string, LeafletPolygon>>({})
 
@@ -120,29 +209,157 @@ export function ZonesPage() {
   const selectedProperty = properties.find(
     (property) => property.id === propertyId,
   )
+  const atlasBounds = useMemo(() => {
+    if (properties.length === 0) return null
+    return zonesBounds(
+      properties.map(
+        (property) =>
+          ({
+            polygon: property.boundary,
+          }) as Zone,
+      ),
+    )
+  }, [properties])
   const bounds = useMemo(() => {
-    const fromZones = zonesBounds(filtered)
-    if (fromZones !== null) return fromZones
-    if (selectedProperty !== undefined)
+    if (selectedProperty !== undefined) {
+      const fromZones = zonesBounds(filtered)
+      if (fromZones !== null) return fromZones
       return propertyBounds(selectedProperty.boundary)
-    return null
-  }, [filtered, selectedProperty])
+    }
+    return atlasBounds
+  }, [filtered, selectedProperty, atlasBounds])
+  const statusCounts = useMemo(
+    () => zoneStatusCounts(propertyId === undefined ? [] : filtered),
+    [filtered, propertyId],
+  )
 
   const selected = zones.find((zone) => zone.id === selectedId) ?? null
   const selectedZoneProperty = selected
     ? properties.find((property) => property.id === selected.propertyId)
     : undefined
+  const listedZones = useMemo(
+    () => [...filtered].sort((a, b) => a.name.localeCompare(b.name)),
+    [filtered],
+  )
+  const focusBounds = useMemo(() => {
+    if (selected === null) return null
+    return zonesBounds([selected])
+  }, [selected])
+
+  const listedSites = useMemo(() => {
+    const q = siteQuery.trim().toLowerCase()
+    if (q === '') return properties
+    return properties.filter(
+      (property) =>
+        property.name.toLowerCase().includes(q) ||
+        property.address.toLowerCase().includes(q) ||
+        property.city.toLowerCase().includes(q),
+    )
+  }, [properties, siteQuery])
 
   const selectZone = (id: string | null) => {
     setSelectedId(id)
     setEditingId(null)
     setDrawing(false)
+    setDrawingBoundary(false)
+    setEditingPropertyId(null)
     setError(null)
     const zone = id === null ? undefined : zones.find((item) => item.id === id)
     setDraftName(zone?.name ?? '')
   }
 
+  const chooseProperty = (id: string | undefined) => {
+    setPropertyId(id)
+    writeStoredProperty(companyId, id)
+    setDrawing(false)
+    setDrawingBoundary(false)
+    setEditingId(null)
+    setEditingPropertyId(null)
+    setCreatingProperty(false)
+    setEditingSite(false)
+    setPropertiesOpen(false)
+    const property =
+      id === undefined ? undefined : properties.find((item) => item.id === id)
+    setPropertyDraft(
+      property === undefined
+        ? emptyPropertyDraft
+        : {
+            name: property.name,
+            address: property.address,
+            city: property.city,
+            state: property.state,
+            zip: property.zip,
+          },
+    )
+    if (id === undefined) selectZone(null)
+  }
+
+  const startCreateProperty = () => {
+    selectZone(null)
+    setPropertyId(undefined)
+    setCreatingProperty(true)
+    setPropertiesOpen(false)
+    setDrawingBoundary(false)
+    setPendingBoundary(null)
+    setPropertyDraft(emptyPropertyDraft)
+    setError(null)
+  }
+
+  const boundaryFor = (property: Property): ZonePolygon => {
+    const layer = layersRef.current[property.id]
+    const live = layer === undefined ? null : readPolygonFromLayer(layer)
+    return live ?? property.boundary
+  }
+
+  const persistLiveBoundary = (property: Property, boundary: ZonePolygon) => {
+    if (
+      JSON.stringify(boundary.coordinates) ===
+      JSON.stringify(property.boundary.coordinates)
+    ) {
+      return
+    }
+    void saveProperty.mutateAsync({
+      kind: 'update',
+      id: property.id,
+      patch: { boundary, center: polygonCenter(boundary) },
+    })
+  }
+
   const handleDrawn = (polygon: ZonePolygon) => {
+    if (creatingProperty || drawingBoundary || editingPropertyId !== null) {
+      setDrawingBoundary(false)
+      const result = validateBoundary(polygon)
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+      setError(null)
+      if (creatingProperty) {
+        setPendingBoundary(polygon)
+        return
+      }
+      if (selectedProperty === undefined) return
+      void saveProperty
+        .mutateAsync({
+          kind: 'update',
+          id: selectedProperty.id,
+          patch: { boundary: polygon, center: polygonCenter(polygon) },
+        })
+        .then(
+          () => {
+            setEditingPropertyId(null)
+            setLayerRevision((n) => n + 1)
+          },
+          (reason: unknown) => {
+            setError(
+              reason instanceof Error
+                ? reason.message
+                : 'Could not save boundary.',
+            )
+          },
+        )
+      return
+    }
     setDrawing(false)
     if (selectedProperty === undefined) {
       setError('Select a property before drawing a zone.')
@@ -151,7 +368,8 @@ export function ZonesPage() {
     const siblings = zones.filter(
       (zone) => zone.propertyId === selectedProperty.id,
     )
-    const result = validateZone(polygon, selectedProperty.boundary, siblings)
+    const boundary = boundaryFor(selectedProperty)
+    const result = validateZone(polygon, boundary, siblings)
     if (!result.ok) {
       setError(result.error)
       return
@@ -172,6 +390,7 @@ export function ZonesPage() {
         setSelectedId(saved.id)
         setDraftName(saved.name)
         setEditingId(null)
+        persistLiveBoundary(selectedProperty, boundary)
       },
       (reason: unknown) => {
         setError(
@@ -193,12 +412,8 @@ export function ZonesPage() {
     const siblings = zones.filter(
       (zone) => zone.propertyId === selected.propertyId,
     )
-    const result = validateZone(
-      polygon,
-      selectedZoneProperty.boundary,
-      siblings,
-      selected.id,
-    )
+    const boundary = boundaryFor(selectedZoneProperty)
+    const result = validateZone(polygon, boundary, siblings, selected.id)
     if (!result.ok) {
       setError(result.error)
       return
@@ -214,6 +429,7 @@ export function ZonesPage() {
           setError(null)
           setEditingId(null)
           setLayerRevision((n) => n + 1)
+          persistLiveBoundary(selectedZoneProperty, boundary)
         },
         (reason: unknown) => {
           setError(
@@ -249,158 +465,653 @@ export function ZonesPage() {
       )
   }
 
-  return (
-    <div className="flex flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search zones…"
-          aria-label="Search zones by name"
-          className={SEARCH}
-        />
-        <select
-          value={propertyId ?? ''}
-          onChange={(event) => {
-            const value = event.target.value
-            setPropertyId(value === '' ? undefined : value)
-            setDrawing(false)
-            setEditingId(null)
-          }}
-          aria-label="Filter by property"
-          className={`${SEARCH} md:max-w-56`}
-        >
-          <option value="">All properties</option>
-          {properties.map((property) => (
-            <option key={property.id} value={property.id}>
-              {property.name}
-            </option>
-          ))}
-        </select>
-        <div
-          className="flex items-center gap-1"
-          role="group"
-          aria-label="Filter by status"
-        >
-          <Button
-            size="sm"
-            variant={statusFilter === undefined ? 'default' : 'outline'}
-            onClick={() => setStatusFilter(undefined)}
-          >
-            All
-          </Button>
-          {ALL_STATUSES.map((status) => (
-            <Button
-              key={status}
-              size="sm"
-              variant={statusFilter === status ? 'default' : 'outline'}
-              onClick={() =>
-                setStatusFilter(statusFilter === status ? undefined : status)
-              }
-            >
-              {statusLabel(status)}
-            </Button>
-          ))}
-        </div>
-        {canEdit && (
-          <Button
-            size="sm"
-            variant={drawing ? 'default' : 'outline'}
-            disabled={
-              propertyId === undefined ||
-              editingId !== null ||
-              saveZone.isPending
-            }
-            onClick={() => {
-              setError(null)
-              setDrawing((on) => !on)
-            }}
-            title={
-              propertyId === undefined
-                ? 'Select a property first'
-                : 'Draw a new zone'
-            }
-          >
-            {drawing ? 'Cancel draw' : 'Draw zone'}
-          </Button>
-        )}
-        <span className="ml-auto text-xs text-muted-foreground">
-          {zonesQuery.isPending
-            ? 'Loading…'
-            : zonesQuery.isError
-              ? 'Could not load zones.'
-              : filtered.length === 0
-                ? 'No zones match.'
-                : `${filtered.length} of ${zones.length} zones`}
-        </span>
-        {error && <p className="w-full text-sm text-destructive">{error}</p>}
-        {drawing && (
-          <p className="w-full text-xs text-muted-foreground">
-            Click the map to place vertices. Click the first point to close the
-            polygon.
-          </p>
-        )}
-      </div>
+  const persistPropertyFields = (target: Property | 'new') => {
+    const name = propertyDraft.name.trim()
+    const address = propertyDraft.address.trim()
+    const city = propertyDraft.city.trim()
+    const state = propertyDraft.state.trim().toUpperCase()
+    const zip = propertyDraft.zip.trim()
+    if (name.length === 0 || address.length === 0 || city.length === 0) {
+      setError('Name, address and city are required.')
+      return
+    }
+    if (state.length !== 2) {
+      setError('State must be a 2-letter code.')
+      return
+    }
+    if (zip.length < 5) {
+      setError('ZIP must be at least 5 characters.')
+      return
+    }
+    if (target === 'new') {
+      if (pendingBoundary === null) {
+        setError('Draw a boundary before saving.')
+        setCreatingProperty(false)
+        setDrawingBoundary(true)
+        return
+      }
+      const result = validateBoundary(pendingBoundary)
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+      const property: Property = {
+        id: crypto.randomUUID(),
+        companyId,
+        name,
+        address,
+        city,
+        state,
+        zip,
+        center: polygonCenter(pendingBoundary),
+        boundary: pendingBoundary,
+        createdAt: new Date().toISOString(),
+      }
+      void saveProperty.mutateAsync({ kind: 'create', property }).then(
+        (saved) => {
+          setError(null)
+          setCreatingProperty(false)
+          setPendingBoundary(null)
+          chooseProperty(saved.id)
+        },
+        (reason: unknown) => {
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : 'Could not save property.',
+          )
+        },
+      )
+      return
+    }
+    void saveProperty
+      .mutateAsync({
+        kind: 'update',
+        id: target.id,
+        patch: { name, address, city, state, zip },
+      })
+      .then(
+        () => setError(null),
+        (reason: unknown) => {
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : 'Could not save property.',
+          )
+        },
+      )
+  }
 
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <MapContainer
-          center={[29.76, -98.5]}
-          zoom={8}
-          className="h-[42vh] w-full md:h-auto md:flex-1"
-          aria-label="Zone map"
-        >
-          <TileLayer
-            url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-            attribution="Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics"
-            maxZoom={19}
-          />
-          <MapBridge bounds={bounds} />
-          {canEdit && (
-            <GeomanDraw
-              drawing={drawing}
-              editingId={editingId}
-              layersRef={layersRef}
-              onDrawn={handleDrawn}
+  const handleSaveBoundary = () => {
+    if (selectedProperty === undefined) return
+    const layer = layersRef.current[selectedProperty.id]
+    if (layer === undefined) return
+    const polygon = readPolygonFromLayer(layer)
+    if (polygon === null) {
+      setError('Could not read the edited boundary.')
+      return
+    }
+    const result = validateBoundary(polygon)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    void saveProperty
+      .mutateAsync({
+        kind: 'update',
+        id: selectedProperty.id,
+        patch: { boundary: polygon, center: polygonCenter(polygon) },
+      })
+      .then(
+        () => {
+          setError(null)
+          setEditingPropertyId(null)
+          setLayerRevision((n) => n + 1)
+        },
+        (reason: unknown) => {
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : 'Could not save boundary.',
+          )
+        },
+      )
+  }
+
+  const showList = listOpen || query.trim() !== ''
+
+  return (
+    <div className="relative min-h-0 flex-1 overflow-hidden">
+      <div className="relative z-0 h-full min-h-0 overflow-hidden bg-background">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-[1000] flex flex-col gap-2 p-3">
+          <div className="flex gap-2">
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search zones…"
+              aria-label="Search zones by name"
+              className={`${SEARCH} ${MAP_CHROME} md:w-auto flex-1`}
             />
+            <button
+              type="button"
+              aria-label="Filters"
+              aria-pressed={filtersOpen}
+              className={cn(
+                MAP_CHROME,
+                'inline-flex h-11 w-11 shrink-0 items-center justify-center',
+                filtersOpen && 'bg-muted',
+              )}
+              onClick={() => setFiltersOpen((open) => !open)}
+            >
+              <SlidersHorizontal className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Properties"
+              aria-pressed={propertiesOpen}
+              className={cn(
+                MAP_CHROME,
+                'inline-flex h-11 w-11 shrink-0 items-center justify-center',
+                propertiesOpen && 'bg-muted',
+              )}
+              onClick={() => {
+                setPropertiesOpen((open) => !open)
+                setFiltersOpen(false)
+              }}
+            >
+              <LandPlot className="h-5 w-5" />
+            </button>
+          </div>
+          {filtersOpen && (
+            <div className={`${MAP_CHROME} flex flex-col gap-2 p-3`}>
+              <select
+                value={propertyId ?? ''}
+                onChange={(event) => {
+                  const value = event.target.value
+                  chooseProperty(value === '' ? undefined : value)
+                }}
+                aria-label="Filter by property"
+                className={SEARCH}
+              >
+                <option value="">All properties</option>
+                {properties.map((property) => (
+                  <option key={property.id} value={property.id}>
+                    {property.name}
+                  </option>
+                ))}
+              </select>
+              <div
+                className="flex flex-wrap gap-1"
+                role="group"
+                aria-label="Filter by status"
+              >
+                <Button
+                  size="touch"
+                  variant={statusFilter === undefined ? 'default' : 'outline'}
+                  aria-pressed={statusFilter === undefined}
+                  onClick={() => setStatusFilter(undefined)}
+                >
+                  All
+                </Button>
+                {ALL_STATUSES.map((status) => (
+                  <Button
+                    key={status}
+                    size="touch"
+                    variant={statusFilter === status ? 'default' : 'outline'}
+                    aria-pressed={statusFilter === status}
+                    onClick={() =>
+                      setStatusFilter(
+                        statusFilter === status ? undefined : status,
+                      )
+                    }
+                  >
+                    <span
+                      className={cn(
+                        'mr-1.5 inline-block h-2.5 w-2.5 shrink-0',
+                        {
+                          'bg-zone-ok': status === 'ok',
+                          'bg-zone-attention': status === 'attention',
+                          'bg-zone-broken': status === 'broken',
+                          'bg-zone-off': status === 'off',
+                        },
+                      )}
+                      aria-hidden
+                    />
+                    {statusLabel(status)}
+                  </Button>
+                ))}
+              </div>
+              {canEdit && propertyId !== undefined && (
+                <Button
+                  size="touch"
+                  variant={drawing ? 'default' : 'outline'}
+                  disabled={editingId !== null || saveZone.isPending}
+                  onClick={() => {
+                    setError(null)
+                    setDrawing((on) => !on)
+                    setFiltersOpen(false)
+                  }}
+                >
+                  {drawing ? 'Cancel draw' : 'Draw zone'}
+                </Button>
+              )}
+            </div>
           )}
-          {selectedProperty && (
-            <Polygon
-              positions={ringToLatLngs(selectedProperty.boundary)}
-              pathOptions={{ className: 'property-boundary', pmIgnore: true }}
-              interactive={false}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={`${MAP_CHROME} px-3 py-2 text-xs tabular-nums`}
+              onClick={() => {
+                if (propertyId === undefined) {
+                  setPropertiesOpen(true)
+                  setFiltersOpen(false)
+                  return
+                }
+                setListOpen((open) => !open)
+              }}
+            >
+              {zonesQuery.isPending
+                ? 'Loading…'
+                : zonesQuery.isError
+                  ? 'Could not load zones.'
+                  : propertyId === undefined
+                    ? 'Pick a property'
+                    : filtered.length === 0
+                      ? 'No zones match'
+                      : `${statusCounts.broken} broken · ${filtered.length} zones`}
+            </button>
+          </div>
+          {error && (
+            <p className={`${MAP_CHROME} text-destructive p-2 text-sm`}>
+              {error}
+            </p>
+          )}
+          {drawing && (
+            <p className={`${MAP_CHROME} text-muted-foreground p-2 text-xs`}>
+              Tap the map to place vertices. Tap the first point to close.
+            </p>
+          )}
+          {showList && propertyId !== undefined && (
+            <ul
+              className={`${MAP_CHROME} max-h-48 overflow-y-auto`}
+              aria-label="Zones"
+            >
+              {listedZones.map((zone) => {
+                const active = zone.id === selectedId
+                return (
+                  <li key={zone.id}>
+                    <button
+                      type="button"
+                      aria-current={active ? 'true' : undefined}
+                      onClick={() => {
+                        selectZone(active ? null : zone.id)
+                        setListOpen(false)
+                      }}
+                      className={cn(
+                        'hover:bg-muted flex min-h-11 w-full items-center justify-between gap-2 border-b border-border px-3 text-left text-sm last:border-b-0',
+                        active && 'bg-muted',
+                      )}
+                    >
+                      <span className="truncate font-medium">{zone.name}</span>
+                      <span
+                        className={cn(
+                          'inline-flex shrink-0 items-center px-1.5 py-0.5 text-xs',
+                          badgeClasses[zone.status],
+                        )}
+                      >
+                        {statusLabel(zone.status)}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+        <div className="absolute inset-0">
+          <MapContainer
+            center={[29.76, -98.5]}
+            zoom={8}
+            className="absolute inset-0 h-full w-full"
+            aria-label="Zone map"
+          >
+            <TileLayer
+              url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+              attribution="Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics"
+              maxZoom={19}
             />
-          )}
-          {filtered.map((zone) => {
-            const isSelected = zone.id === selectedId
-            return (
-              <Polygon
-                // Leaflet reads `className` only when the path is created, so
-                // remount on selection change to swap the stroke styles. Bump
-                // `layerRevision` after a cancelled edit so vertices snap back.
-                key={`${zone.id}:${isSelected ? 'sel' : 'unsel'}:${layerRevision}`}
-                ref={(layer) => {
-                  if (layer) layersRef.current[zone.id] = layer
-                  else delete layersRef.current[zone.id]
-                }}
-                positions={polygonToLatLngs(zone)}
-                pathOptions={{
-                  className: zonePathClass(zone.status, isSelected),
-                  pmIgnore: !canEdit,
-                }}
-                eventHandlers={{
-                  click: () => {
-                    if (editingId !== null) return
-                    selectZone(selectedId === zone.id ? null : zone.id)
-                  },
-                }}
+            <MapBridge bounds={bounds} focusBounds={focusBounds} />
+            <MapCapture mapRef={mapRef} />
+            {canManage || canEdit ? (
+              <GeomanDraw
+                drawing={drawing || drawingBoundary}
+                editingId={editingPropertyId ?? editingId}
+                layersRef={layersRef}
+                onDrawn={handleDrawn}
               />
-            )
-          })}
-        </MapContainer>
+            ) : null}
+            {propertyId === undefined
+              ? properties.map((property) => (
+                  <Polygon
+                    key={`${property.id}:${layerRevision}`}
+                    ref={(layer) => {
+                      if (layer) layersRef.current[property.id] = layer
+                      else delete layersRef.current[property.id]
+                    }}
+                    positions={ringToLatLngs(property.boundary)}
+                    pathOptions={{
+                      className: 'property-boundary',
+                      pmIgnore: editingPropertyId !== property.id,
+                    }}
+                    eventHandlers={{
+                      click: () => chooseProperty(property.id),
+                    }}
+                  />
+                ))
+              : selectedProperty && (
+                  <Polygon
+                    key={`${selectedProperty.id}:${layerRevision}`}
+                    ref={(layer) => {
+                      if (layer) layersRef.current[selectedProperty.id] = layer
+                      else delete layersRef.current[selectedProperty.id]
+                    }}
+                    positions={ringToLatLngs(
+                      pendingBoundary ?? selectedProperty.boundary,
+                    )}
+                    pathOptions={{
+                      className: 'property-boundary property-boundary-selected',
+                      pmIgnore: editingPropertyId !== selectedProperty.id,
+                    }}
+                    interactive={editingPropertyId === null}
+                    eventHandlers={{
+                      click: () => {
+                        if (editingPropertyId !== null) return
+                        selectZone(null)
+                      },
+                    }}
+                  />
+                )}
+            {propertyId !== undefined &&
+              filtered.map((zone) => {
+                const isSelected = zone.id === selectedId
+                return (
+                  <Polygon
+                    key={`${zone.id}:${isSelected ? 'sel' : 'unsel'}:${layerRevision}`}
+                    ref={(layer) => {
+                      if (layer) layersRef.current[zone.id] = layer
+                      else delete layersRef.current[zone.id]
+                    }}
+                    positions={polygonToLatLngs(zone)}
+                    pathOptions={{
+                      className: zonePathClass(zone.status, isSelected),
+                      pmIgnore: !canEdit,
+                    }}
+                    eventHandlers={{
+                      click: () => {
+                        if (editingId !== null) return
+                        selectZone(selectedId === zone.id ? null : zone.id)
+                      },
+                    }}
+                  />
+                )
+              })}
+          </MapContainer>
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-[1000] flex items-end justify-between gap-2 px-3">
+            <ul
+              className="pointer-events-auto bg-background/90 border-border max-w-[70%] border px-2 py-1.5 text-xs"
+              aria-label="Zone status legend"
+            >
+              {ALL_STATUSES.map((status) => (
+                <li key={status} className="flex items-center gap-1.5">
+                  <span
+                    className={cn('inline-block h-2.5 w-2.5', {
+                      'bg-zone-ok': status === 'ok',
+                      'bg-zone-attention': status === 'attention',
+                      'bg-zone-broken': status === 'broken',
+                      'bg-zone-off': status === 'off',
+                    })}
+                    aria-hidden
+                  />
+                  {statusLabel(status)}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <button
+            type="button"
+            aria-label="My location"
+            className={`${MAP_CHROME} absolute right-3 bottom-28 z-[1000] inline-flex h-11 w-11 items-center justify-center`}
+            onClick={() => {
+              mapRef.current?.locate({ setView: true, maxZoom: 18 })
+            }}
+          >
+            <LocateFixed className="h-5 w-5" />
+          </button>
+        </div>
+
+        {propertiesOpen && (
+          <div className="bg-background absolute inset-0 z-[1300] flex flex-col">
+            <div className="flex items-center gap-2 border-b border-border p-3">
+              <button
+                type="button"
+                className="text-muted-foreground inline-flex min-h-11 items-center gap-2 text-sm"
+                onClick={() => setPropertiesOpen(false)}
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Map
+              </button>
+              <h2 className="text-lg font-semibold">Properties</h2>
+              {canManage && (
+                <Button
+                  size="touch"
+                  className="ml-auto"
+                  onClick={startCreateProperty}
+                >
+                  New
+                </Button>
+              )}
+            </div>
+            <div className="px-3 pb-3">
+              <input
+                type="search"
+                value={siteQuery}
+                onChange={(event) => setSiteQuery(event.target.value)}
+                placeholder="Search properties…"
+                aria-label="Search properties"
+                className={SEARCH}
+              />
+            </div>
+            <ul
+              className="min-h-0 flex-1 overflow-y-auto"
+              aria-label="Properties"
+            >
+              {listedSites.map((property) => {
+                const active = property.id === propertyId
+                return (
+                  <li key={property.id}>
+                    <button
+                      type="button"
+                      onClick={() => chooseProperty(property.id)}
+                      className={cn(
+                        'hover:bg-muted flex min-h-14 w-full flex-col justify-center gap-0.5 border-b border-border px-4 text-left',
+                        active && 'bg-muted',
+                      )}
+                    >
+                      <span className="font-medium">{property.name}</span>
+                      <span className="text-muted-foreground truncate text-xs">
+                        {formatAddress(property)}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )}
+
+        {creatingProperty && (
+          <div className="bg-background absolute inset-0 z-[1300] flex flex-col gap-3 overflow-y-auto p-4">
+            <button
+              type="button"
+              className="text-muted-foreground inline-flex min-h-11 items-center gap-2 self-start text-sm"
+              onClick={() => {
+                setCreatingProperty(false)
+                setDrawingBoundary(false)
+                setPendingBoundary(null)
+              }}
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </button>
+            <h2 className="text-lg font-semibold">New property</h2>
+            {(
+              [
+                ['name', 'Name'],
+                ['address', 'Address'],
+                ['city', 'City'],
+                ['state', 'State'],
+                ['zip', 'ZIP'],
+              ] as const
+            ).map(([key, label]) => (
+              <label
+                key={key}
+                className="text-muted-foreground flex flex-col gap-1 text-xs"
+              >
+                {label}
+                <input
+                  className={FIELD}
+                  value={propertyDraft[key]}
+                  onChange={(event) =>
+                    setPropertyDraft((d) => ({
+                      ...d,
+                      [key]: event.target.value,
+                    }))
+                  }
+                />
+              </label>
+            ))}
+            <p className="text-muted-foreground text-xs">
+              {pendingBoundary
+                ? 'Boundary drawn.'
+                : 'Save after drawing a boundary on the map.'}
+            </p>
+            {error && <p className="text-destructive text-sm">{error}</p>}
+            <Button
+              size="touch"
+              variant="outline"
+              onClick={() => {
+                setCreatingProperty(false)
+                setDrawingBoundary(true)
+              }}
+            >
+              {pendingBoundary ? 'Redraw boundary' : 'Draw boundary'}
+            </Button>
+            <Button
+              size="touch"
+              disabled={saveProperty.isPending}
+              onClick={() => persistPropertyFields('new')}
+            >
+              Save property
+            </Button>
+          </div>
+        )}
+
+        {selectedProperty && selected === null && !creatingProperty && (
+          <aside className="absolute inset-x-0 bottom-0 z-[1100] flex max-h-[42vh] w-full flex-col gap-3 overflow-y-auto rounded-t-xl border-t border-border bg-background p-4 shadow-lg">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="text-lg font-semibold">
+                  {selectedProperty.name}
+                </h2>
+                <p className="text-muted-foreground truncate text-sm">
+                  {formatAddress(selectedProperty)}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="text-muted-foreground inline-flex min-h-11 shrink-0 items-center px-2 text-sm"
+                onClick={() => chooseProperty(undefined)}
+              >
+                Close
+              </button>
+            </div>
+            {canManage && editingSite ? (
+              <>
+                {(
+                  [
+                    ['name', 'Name'],
+                    ['address', 'Address'],
+                    ['city', 'City'],
+                    ['state', 'State'],
+                    ['zip', 'ZIP'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label
+                    key={key}
+                    className="text-muted-foreground flex flex-col gap-1 text-xs"
+                  >
+                    {label}
+                    <input
+                      className={FIELD}
+                      value={propertyDraft[key]}
+                      onChange={(event) =>
+                        setPropertyDraft((d) => ({
+                          ...d,
+                          [key]: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                ))}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="touch"
+                    onClick={() => persistPropertyFields(selectedProperty)}
+                  >
+                    Save details
+                  </Button>
+                  {editingPropertyId === selectedProperty.id ? (
+                    <Button size="touch" onClick={handleSaveBoundary}>
+                      Save boundary
+                    </Button>
+                  ) : (
+                    <Button
+                      size="touch"
+                      variant="outline"
+                      onClick={() => {
+                        setEditingPropertyId(selectedProperty.id)
+                        setDrawing(false)
+                      }}
+                    >
+                      Edit boundary
+                    </Button>
+                  )}
+                  <Button
+                    size="touch"
+                    variant="ghost"
+                    onClick={() => setEditingSite(false)}
+                  >
+                    Done
+                  </Button>
+                </div>
+              </>
+            ) : (
+              canManage && (
+                <Button
+                  size="touch"
+                  variant="outline"
+                  onClick={() => setEditingSite(true)}
+                >
+                  Edit site
+                </Button>
+              )
+            )}
+          </aside>
+        )}
 
         {selected && (
-          <aside className="flex max-h-[58vh] w-full shrink-0 flex-col gap-3 overflow-y-auto border-t border-border bg-background p-4 md:max-h-none md:w-80 md:border-t-0 md:border-l">
+          <aside className="absolute inset-x-0 bottom-0 z-[1100] flex max-h-[38vh] w-full flex-col gap-3 overflow-y-auto rounded-t-xl border-t border-border bg-background p-4 shadow-lg md:static md:z-auto md:max-h-none md:w-80 md:shrink-0 md:rounded-none md:border-t-0 md:border-l md:shadow-none">
             <button
               type="button"
               className="text-muted-foreground inline-flex min-h-11 items-center gap-2 self-start text-sm md:hidden"
@@ -421,7 +1132,7 @@ export function ZonesPage() {
                     }
                   }}
                   aria-label="Zone name"
-                  className="h-8 min-w-0 flex-1 rounded-lg border border-border bg-background px-2.5 text-lg font-semibold tracking-tight outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-background px-2.5 text-lg font-semibold tracking-tight outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                 />
               ) : (
                 <h2 className="text-lg font-semibold tracking-tight">
@@ -442,22 +1153,32 @@ export function ZonesPage() {
               <dd>{selectedZoneProperty?.name ?? '—'}</dd>
               <dt className="text-muted-foreground">Area</dt>
               <dd>{sqftToAcres(selected.areaSqFt).toFixed(2)} acres</dd>
-              <dt className="text-muted-foreground">Created</dt>
-              <dd>{formatDate(selected.createdAt)}</dd>
+              <dt className="text-muted-foreground hidden md:block">Created</dt>
+              <dd className="hidden md:block">
+                {formatDate(selected.createdAt)}
+              </dd>
             </dl>
-            {canEdit && (
-              <div className="flex flex-wrap gap-2">
-                {editingId === selected.id ? (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="touch"
+                onClick={() =>
+                  void navigate(`/inspections?zone=${selected.id}`)
+                }
+              >
+                Inspect
+              </Button>
+              {canEdit &&
+                (editingId === selected.id ? (
                   <>
                     <Button
-                      size="sm"
+                      size="touch"
                       onClick={handleSaveShape}
                       disabled={saveZone.isPending}
                     >
                       Save shape
                     </Button>
                     <Button
-                      size="sm"
+                      size="touch"
                       variant="outline"
                       onClick={handleCancelEdit}
                     >
@@ -466,20 +1187,21 @@ export function ZonesPage() {
                   </>
                 ) : (
                   <Button
-                    size="sm"
+                    size="touch"
                     variant="outline"
                     disabled={drawing}
                     onClick={() => {
                       setError(null)
+                      setEditingPropertyId(null)
+                      setDrawingBoundary(false)
                       setPropertyId(selected.propertyId)
                       setEditingId(selected.id)
                     }}
                   >
                     Edit shape
                   </Button>
-                )}
-              </div>
-            )}
+                ))}
+            </div>
           </aside>
         )}
       </div>

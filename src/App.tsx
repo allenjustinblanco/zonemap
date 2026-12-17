@@ -3,7 +3,6 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell, RequirePermission } from '@/components/app-shell'
 import { useCurrentUser } from '@/data/hooks'
 import { LoginPage } from '@/pages/login-page'
-import { PropertiesPage } from '@/pages/properties-page'
 import { InspectionsPage } from '@/pages/inspections-page'
 import { WorkOrdersPage } from '@/pages/work-orders-page'
 import { PartsPage } from '@/pages/parts-page'
@@ -50,7 +49,7 @@ function App() {
   const toggleDark = () => setIsDark((d) => !d)
 
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
       <Routes>
         <Route
           path="/login"
@@ -68,7 +67,10 @@ function App() {
           }
         >
           <Route path="/zones" element={<ZonesPage />} />
-          <Route path="/properties" element={<PropertiesPage />} />
+          <Route
+            path="/properties"
+            element={<Navigate to="/zones?sites=1" replace />}
+          />
           <Route path="/inspections" element={<InspectionsPage />} />
           <Route path="/work-orders" element={<WorkOrdersPage />} />
           <Route path="/parts" element={<PartsPage />} />

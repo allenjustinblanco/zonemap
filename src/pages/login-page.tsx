@@ -50,8 +50,11 @@ export function LoginPage({ isDark, onToggleDark }: LoginPageProps) {
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-3 p-4">
         {companyId === null ? (
           <>
+            <h2 className="pt-4 text-2xl font-semibold tracking-tight">
+              Sign in
+            </h2>
             <p className="text-muted-foreground text-sm">
-              Choose your company to sign in.
+              Choose your company.
             </p>
             {companies.isLoading && (
               <p className="text-muted-foreground text-sm">
@@ -68,7 +71,7 @@ export function LoginPage({ isDark, onToggleDark }: LoginPageProps) {
                 key={company.id}
                 type="button"
                 onClick={() => setCompanyId(company.id)}
-                className="border-border bg-card hover:bg-accent flex min-h-14 items-center gap-3 border px-4 text-left transition-colors"
+                className="border-border bg-card hover:bg-accent flex min-h-14 items-center gap-3 rounded-xl border px-4 text-left transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 <Building2 className="text-muted-foreground h-5 w-5 shrink-0" />
                 <span className="flex min-w-0 flex-col">
@@ -114,7 +117,7 @@ export function LoginPage({ isDark, onToggleDark }: LoginPageProps) {
                 type="button"
                 disabled={!user.active}
                 onClick={() => handleSignIn(user)}
-                className="border-border bg-card hover:bg-accent flex min-h-14 items-center justify-between gap-3 border px-4 text-left transition-colors disabled:pointer-events-none disabled:opacity-50"
+                className="border-border bg-card hover:bg-accent flex min-h-14 items-center justify-between gap-3 rounded-xl border px-4 text-left transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
               >
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate font-medium">{user.name}</span>

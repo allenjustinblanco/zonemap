@@ -8,7 +8,7 @@
 - **eslint-plugin-react-hooks v7**: `configs.recommended` / `configs['recommended-latest']` are legacy eslintrc format (plugins as array — breaks ESLint 10). The flat-format configs live under `configs.flat['recommended-latest']`.
 - **`--legacy-peer-deps` required** for every `npm install` (npm arborist `edgesOut` bug). Test plain `npm install` once the lockfile exists.
 - **shadcn CLI writes to a literal `@/` directory** when the alias doesn't resolve; files relocated to `src/` manually. Verify after every `shadcn add`.
-- **`--radius: 0`** per plan (square corners everywhere). The shadcn merge initially set it to 0.625rem; fixed back.
+- **Theme tokens** from tweakcn (`cmnxpdhkt000004l49lq9b07w`): Manrope / Bitter / Fira Code, `--radius: 1.25rem`, terracotta primary in light, teal primary in dark. Zone status colors stay `--zone-*` CSS vars.
 - **Zone status colors** live only as CSS vars (`--zone-ok/attention/broken/off/selected` in oklch, dark variants), surfaced as Tailwind color tokens `--color-zone-*`. Never hard-code zone hex values.
 - All package versions match registry latest as of 2026-12-15.
 
@@ -65,8 +65,11 @@
 
 ## M6–M12
 
-- **Mobile-first list/detail**: `ListDetail` shows the list until a row is selected, then replaces it on `< md` with a Back control. Map pages stack map (`~42vh`) over a bottom sheet instead of a `w-80` side panel. Inputs are `min-h-11` / `text-base` so iOS does not zoom.
+- **Mobile-first list/detail**: `ListDetail` shows the list until a row is selected, then replaces it on `< md` with a Back control. Map pages fill remaining viewport (`flex-1 min-h-0`); the selected record is a `max-h-[45vh]` sheet under the map. Inputs are `min-h-11` / `text-base` so iOS does not zoom.
+- **Phone chrome**: bottom tab bar (6 primary routes) on `< md`; Team/Settings are header icons. Desktop keeps the top nav with labels. Filter chips use Button `size="touch"` (44px).
 - **Inspection photos** are optional data URLs on the schema so seed records stay valid; capture uses the phone camera input.
 - **Closing a work order deducts stock** (fails loud if a line would go negative). Parts are only recorded on the WO until close.
 - **Offline queue is in-memory** — queued `run` closures cannot round-trip through IndexedDB.
 - **Firebase is a drop-in `Repository`**: Firestore collections named after the entity, `where('companyId','==', companyId)`. The module is code-split and only loaded when `VITE_DATA_SOURCE=firebase`.
+- **Reports signature pad is a native canvas.** `react-signature-canvas` is a CJS `__esModule` bundle; Vite's default import is the module object, so React 19 throws "Element type is invalid" and unmounts the tree.
+- **/zones is field-first:** All-properties paints property outlines only. Zones appear after a property pick (persisted in sessionStorage). Status chips wrap with `--zone-*` dots. Sheet has Inspect (`/inspections?zone=`).

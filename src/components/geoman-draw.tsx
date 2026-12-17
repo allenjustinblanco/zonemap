@@ -10,11 +10,20 @@ import { featureToPolygon } from '@/lib/zones'
 function layerToPolygon(layer: Layer): Polygon | null {
   if (!('toGeoJSON' in layer) || typeof layer.toGeoJSON !== 'function')
     return null
-  return featureToPolygon(
-    layer.toGeoJSON() as {
-      geometry?: { type: string; coordinates: number[][][] }
-    },
-  )
+  const feature = layer.toGeoJSON() as {
+    geometry?: { type: string; coordinates: number[][][] }
+  }
+  const polygon = featureToPolygon(feature)
+  if (polygon === null) return null
+  const ring = polygon.coordinates[0]
+  if (ring.length > 0) {
+    const first = ring[0]
+    const last = ring[ring.length - 1]
+    if (first[0] !== last[0] || first[1] !== last[1]) {
+      ring.push([first[0], first[1]])
+    }
+  }
+  return polygon
 }
 
 type GeomanDrawProps = {

@@ -70,4 +70,29 @@ describe('filterWorkOrders', () => {
     expect(filterWorkOrders(items, { status: 'open' }, names)).toHaveLength(1)
     expect(filterWorkOrders(items, { query: 'done' }, names)[0].id).toBe('w2')
   })
+
+  it('filters by assignee, unassigned, and property', () => {
+    const items = [
+      order({ assignedToId: 'u1' }),
+      order({ id: 'w2', zoneId: 'z2' }),
+    ]
+    const names = new Map([
+      ['z1', 'A1'],
+      ['z2', 'B2'],
+    ])
+    const properties = new Map([
+      ['z1', 'prop-a'],
+      ['z2', 'prop-b'],
+    ])
+    expect(filterWorkOrders(items, { assignedToId: 'u1' }, names)).toHaveLength(
+      1,
+    )
+    expect(filterWorkOrders(items, { unassigned: true }, names)[0].id).toBe(
+      'w2',
+    )
+    expect(
+      filterWorkOrders(items, { propertyId: 'prop-b' }, names, properties)[0]
+        .id,
+    ).toBe('w2')
+  })
 })

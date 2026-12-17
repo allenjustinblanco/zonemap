@@ -8,6 +8,7 @@ import { ALL_PERMISSIONS, permissionsForRole } from '@/lib/permissions'
 import { FIELD, SEARCH } from '@/lib/ui'
 import { ListDetail } from '@/components/list-detail'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 const ROLES = Object.values(userRoleSchema.enum)
 
@@ -47,7 +48,12 @@ export function TeamPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-2 border-b border-border p-3',
+          (creating || selected !== null) && 'hidden md:flex',
+        )}
+      >
         <input
           type="search"
           value={query}
@@ -57,8 +63,8 @@ export function TeamPage() {
           className={SEARCH}
         />
         <Button
-          size="sm"
-          className="min-h-11 md:min-h-7"
+          size="touch"
+
           onClick={() => {
             setCreating(true)
             setSelectedId(null)

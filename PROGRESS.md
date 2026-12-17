@@ -97,3 +97,17 @@ Irrigation zone manager. Multi-tenant from day one. Mobile-first (375px).
 
 - `VITE_DATA_SOURCE=firebase` switches `getRepositories` to Firestore repos (dynamic import). Missing keys reject with a clear error; mock remains the default.
 - 76 tests green.
+
+### Mobile chrome (2026-12-17)
+
+- Bottom tab bar on phones; map fills leftover height instead of a 42vh strip. Filter chips are 44px (`size="touch"`). Properties is list-first on phones, map only after a row is selected.
+
+### Field-first /zones (2026-12-17)
+
+- All-properties shows 21 outlines, not 416 zone specks. Pick a property to see zones. Legend, locate, Inspect on the sheet (`/inspections?zone=`). Off chip no longer clips. Keyboardable zone list; detail sheet overlays the map so the map height does not collapse.
+
+### Maps chrome (2026-12-17)
+
+- One Map: `/properties` redirects to `/zones?sites=1`. LandPlot opens the property list. Zoom controls sit bottom-right, under Locate, not on the search bar.
+
+- Zones and properties: map is 694px on a 812px phone; search and filters overlay it. New part / inspection / work order / invite hide the filter bar on phones.

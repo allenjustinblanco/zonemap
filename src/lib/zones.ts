@@ -149,11 +149,40 @@ export function zoneAreaSqft(polygon: Polygon): number {
 
 export type ZoneValidation = { ok: true } | { ok: false; error: string }
 
-/** Tolerance for float comparison of areas, in m². */
-const AREA_EPSILON = 1e-6
+/** Overlap slivers smaller than this (m²) are clip noise, not a real overlap. */
+const AREA_EPSILON = 1
 
 function toFeature(geometry: Polygon) {
   return { type: 'Feature' as const, properties: {}, geometry }
+}
+
+function closeRing(ring: number[][]): LngLat[] {
+  const coords: LngLat[] = ring.map((pos) => [pos[0], pos[1]])
+  if (coords.length === 0) return coords
+  const first = coords[0]
+  const last = coords[coords.length - 1]
+  if (first[0] !== last[0] || first[1] !== last[1]) {
+    coords.push([first[0], first[1]])
+  }
+  return coords
+}
+
+function normalizePolygon(geometry: Polygon): Polygon {
+  const coordinates = geometry.coordinates.map((ring) => closeRing(ring))
+  const cleaned = turf.cleanCoords(
+    toFeature({ type: 'Polygon', coordinates }),
+  ) as { geometry: Polygon }
+  return cleaned.geometry
+}
+
+function areaOutsideBoundary(candidate: Polygon, boundary: Polygon): number {
+  const zone = toFeature(normalizePolygon(candidate))
+  const site = toFeature(normalizePolygon(boundary))
+  const buffered = turf.buffer(site, 2, { units: 'meters' })
+  const container = buffered ?? site
+  const outside = turf.difference(turf.featureCollection([zone, container]))
+  if (outside === null) return 0
+  return turf.area(outside)
 }
 
 /**
@@ -173,14 +202,10 @@ export function validateZone(
   existing: Zone[],
   editingZoneId?: string,
 ): ZoneValidation {
-  const candidateArea = turf.area(toFeature(candidate))
-  const boundaryIntersect = turf.intersect(
-    turf.featureCollection([toFeature(candidate), toFeature(boundary)]),
-  )
-  if (
-    boundaryIntersect === null ||
-    turf.area(boundaryIntersect) < candidateArea - AREA_EPSILON
-  ) {
+  const candidateArea = turf.area(toFeature(normalizePolygon(candidate)))
+  const outside = areaOutsideBoundary(candidate, boundary)
+  const slack = Math.max(AREA_EPSILON, candidateArea * 1e-4)
+  if (outside > slack) {
     return { ok: false, error: 'Zone must be inside the property boundary.' }
   }
 

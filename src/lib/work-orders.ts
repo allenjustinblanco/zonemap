@@ -46,6 +46,8 @@ export function stockDeltasForClose(
 export type WorkOrderFilters = {
   status?: WorkOrderStatus
   assignedToId?: string
+  unassigned?: boolean
+  propertyId?: string
   query?: string
 }
 
@@ -53,14 +55,24 @@ export function filterWorkOrders(
   orders: WorkOrder[],
   filters: WorkOrderFilters,
   zoneNameById: ReadonlyMap<string, string>,
+  zonePropertyById?: ReadonlyMap<string, string>,
 ): WorkOrder[] {
   const query = filters.query?.trim().toLowerCase()
   return orders.filter((order) => {
     if (filters.status !== undefined && order.status !== filters.status)
       return false
+    if (filters.unassigned === true && order.assignedToId !== undefined) {
+      return false
+    }
     if (
       filters.assignedToId !== undefined &&
       order.assignedToId !== filters.assignedToId
+    ) {
+      return false
+    }
+    if (
+      filters.propertyId !== undefined &&
+      zonePropertyById?.get(order.zoneId) !== filters.propertyId
     ) {
       return false
     }

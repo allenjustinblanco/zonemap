@@ -261,6 +261,19 @@ describe('validateZone', () => {
     })
   })
 
+  it('accepts a candidate that only barely crosses the boundary', () => {
+    const barelyOut: [number, number][] = [
+      [-98.509, 29.391],
+      [-98.481, 29.391],
+      [-98.481, 29.419],
+      [-98.509, 29.419],
+      [-98.509, 29.391],
+    ]
+    expect(validateZone(makePolygon(barelyOut), BOUNDARY, [])).toEqual({
+      ok: true,
+    })
+  })
+
   it('rejects a candidate that pokes outside the boundary', () => {
     const outsideRing: [number, number][] = [
       [-98.485, 29.4],
