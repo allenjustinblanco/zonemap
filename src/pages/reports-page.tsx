@@ -39,8 +39,16 @@ type SignPadHandle = {
   toDataURL: () => string
 }
 
-function SignPad({ padRef }: { padRef: RefObject<SignPadHandle | null> }) {
+function SignPad({
+  padRef,
+  onEmptyChange,
+}: {
+  padRef: RefObject<SignPadHandle | null>
+  onEmptyChange: (empty: boolean) => void
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const onEmptyChangeRef = useRef(onEmptyChange)
+  onEmptyChangeRef.current = onEmptyChange
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -60,6 +68,7 @@ function SignPad({ padRef }: { padRef: RefObject<SignPadHandle | null> }) {
       ctx.lineWidth = 2
       ctx.lineCap = 'round'
       empty = true
+      onEmptyChangeRef.current(true)
     }
     resize()
 
@@ -73,13 +82,20 @@ function SignPad({ padRef }: { padRef: RefObject<SignPadHandle | null> }) {
       const p = point(event)
       ctx.beginPath()
       ctx.moveTo(p.x, p.y)
+      if (empty) {
+        empty = false
+        onEmptyChangeRef.current(false)
+      }
     }
     const onMove = (event: PointerEvent) => {
       if (!drawing) return
       const p = point(event)
       ctx.lineTo(p.x, p.y)
       ctx.stroke()
-      empty = false
+      if (empty) {
+        empty = false
+        onEmptyChangeRef.current(false)
+      }
     }
     const onUp = () => {
       drawing = false
@@ -92,6 +108,7 @@ function SignPad({ padRef }: { padRef: RefObject<SignPadHandle | null> }) {
       clear: () => {
         ctx.clearRect(0, 0, canvas.width, canvas.height)
         empty = true
+        onEmptyChangeRef.current(true)
       },
       isEmpty: () => empty,
       toDataURL: () => {
@@ -187,6 +204,7 @@ export function ReportsPage() {
   const partsQuery = useParts(companyId)
   const pad = useRef<SignPadHandle | null>(null)
   const [signature, setSignature] = useState<string | null>(null)
+  const [signed, setSigned] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [propertyId, setPropertyId] = useState<string | undefined>()
   const [from, setFrom] = useState('')
@@ -409,7 +427,13 @@ export function ReportsPage() {
       <div className="flex flex-col gap-2">
         <p className="text-sm font-medium">Sign off</p>
         <div className="border-border h-32 w-full max-w-md border">
-          <SignPad padRef={pad} />
+          <SignPad
+            padRef={pad}
+            onEmptyChange={(empty) => {
+              setSigned(!empty)
+              if (empty) setSignature(null)
+            }}
+          />
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -418,6 +442,7 @@ export function ReportsPage() {
             onClick={() => {
               pad.current?.clear()
               setSignature(null)
+              setSigned(false)
             }}
           >
             Clear signature
@@ -440,6 +465,7 @@ export function ReportsPage() {
       <Button
         size="touch"
         className="w-full max-w-md"
+        disabled={!signed}
         onClick={() => void exportPdf()}
       >
         Download PDF
