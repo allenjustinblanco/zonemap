@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { Polygon, Zone } from '@/data/schema'
 import {
+  clipZoneToAvailable,
   featureToPolygon,
+  fillRemainingBoundary,
   filterZones,
   formatDate,
   latLngsToPolygon,
   nextZoneName,
+  polygonRingsToLatLngs,
   polygonToLatLngs,
   statusLabel,
   validateZone,
@@ -355,5 +358,202 @@ describe('zoneAreaSqft', () => {
   it('rounds to 2 decimals like the seed data', () => {
     const area = zoneAreaSqft(makeZone().polygon)
     expect(Math.round(area * 100)).toBe(area * 100)
+  })
+})
+
+describe('fillRemainingBoundary', () => {
+  const rect = (
+    west: number,
+    south: number,
+    east: number,
+    north: number,
+  ): Polygon => ({
+    type: 'Polygon',
+    coordinates: [
+      [
+        [west, south],
+        [east, south],
+        [east, north],
+        [west, north],
+        [west, south],
+      ],
+    ],
+  })
+
+  const boundary = rect(-98.5, 29.4, -98.48, 29.41)
+
+  it('fills the entire boundary when no other zones exist', () => {
+    const result = fillRemainingBoundary(boundary, [])
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(zoneAreaSqft(result.polygon)).toBeCloseTo(zoneAreaSqft(boundary), 0)
+    expect(validateZone(result.polygon, boundary, [])).toEqual({ ok: true })
+  })
+
+  it('subtracts sibling zones and excludes editingZoneId', () => {
+    const sibling = makeZone({
+      id: 'sibling',
+      name: 'West',
+      polygon: rect(-98.5, 29.4, -98.49, 29.41),
+    })
+    const editing = makeZone({
+      id: 'editing',
+      name: 'East',
+      polygon: rect(-98.49, 29.4, -98.485, 29.41),
+    })
+    const result = fillRemainingBoundary(
+      boundary,
+      [sibling, editing],
+      'editing',
+    )
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const expected = rect(-98.49, 29.4, -98.48, 29.41)
+    expect(zoneAreaSqft(result.polygon)).toBeCloseTo(zoneAreaSqft(expected), 0)
+    expect(
+      validateZone(result.polygon, boundary, [sibling, editing], 'editing'),
+    ).toEqual({ ok: true })
+  })
+
+  it('returns an error when the boundary is fully covered by siblings', () => {
+    const full = makeZone({ id: 'full', name: 'Full', polygon: boundary })
+    const result = fillRemainingBoundary(boundary, [full], 'editing')
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error).toMatch(/no open space/i)
+  })
+
+  it('picks the piece overlapping the editing zone when siblings split remaining space', () => {
+    // Divider spans full height from -98.496 to -98.494, leaving a smaller
+    // west pocket (0.004 wide) and a larger east pocket (0.014 wide).
+    const divider = makeZone({
+      id: 'divider',
+      name: 'Divider',
+      polygon: rect(-98.496, 29.4, -98.494, 29.41),
+    })
+    const editingWest = makeZone({
+      id: 'editing-west',
+      name: 'Small West',
+      polygon: rect(-98.499, 29.402, -98.497, 29.408),
+    })
+    const result = fillRemainingBoundary(
+      boundary,
+      [divider, editingWest],
+      'editing-west',
+    )
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const westPocket = rect(-98.5, 29.4, -98.496, 29.41)
+    expect(zoneAreaSqft(result.polygon)).toBeCloseTo(
+      zoneAreaSqft(westPocket),
+      0,
+    )
+    expect(
+      validateZone(
+        result.polygon,
+        boundary,
+        [divider, editingWest],
+        'editing-west',
+      ),
+    ).toEqual({ ok: true })
+  })
+})
+
+describe('clipZoneToAvailable', () => {
+  const rect = (
+    west: number,
+    south: number,
+    east: number,
+    north: number,
+  ): Polygon => ({
+    type: 'Polygon',
+    coordinates: [
+      [
+        [west, south],
+        [east, south],
+        [east, north],
+        [west, north],
+        [west, south],
+      ],
+    ],
+  })
+
+  const boundary = rect(-98.5, 29.4, -98.48, 29.41)
+
+  it('trims a polygon poking outside the boundary', () => {
+    const pokingOut = rect(-98.49, 29.4, -98.47, 29.41)
+    const result = clipZoneToAvailable(pokingOut, boundary, [])
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const expected = rect(-98.49, 29.4, -98.48, 29.41)
+    expect(zoneAreaSqft(result.polygon)).toBeCloseTo(zoneAreaSqft(expected), 0)
+    expect(validateZone(result.polygon, boundary, [])).toEqual({ ok: true })
+  })
+
+  it('trims a polygon overlapping a sibling zone while keeping non-overlapping area', () => {
+    const sibling = makeZone({
+      id: 'sibling',
+      name: 'West',
+      polygon: rect(-98.5, 29.4, -98.49, 29.41),
+    })
+    const overlapping = rect(-98.495, 29.4, -98.485, 29.41)
+    const result = clipZoneToAvailable(overlapping, boundary, [sibling])
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const expected = rect(-98.49, 29.4, -98.485, 29.41)
+    expect(zoneAreaSqft(result.polygon)).toBeCloseTo(zoneAreaSqft(expected), 0)
+    expect(validateZone(result.polygon, boundary, [sibling])).toEqual({
+      ok: true,
+    })
+  })
+
+  it('leaves a valid non-overlapping polygon intact', () => {
+    const valid = rect(-98.49, 29.402, -98.482, 29.408)
+    const sibling = makeZone({
+      id: 'sibling',
+      name: 'West',
+      polygon: rect(-98.5, 29.4, -98.49, 29.41),
+    })
+    const result = clipZoneToAvailable(valid, boundary, [sibling])
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(zoneAreaSqft(result.polygon)).toBeCloseTo(zoneAreaSqft(valid), 0)
+  })
+
+  it('returns an error when completely covered by a sibling', () => {
+    const sibling = makeZone({
+      id: 'sibling',
+      name: 'Cover',
+      polygon: rect(-98.5, 29.4, -98.48, 29.41),
+    })
+    const covered = rect(-98.495, 29.402, -98.485, 29.408)
+    const result = clipZoneToAvailable(covered, boundary, [sibling])
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error).toMatch(/no space left/i)
+  })
+
+  it('returns an error when completely outside the boundary', () => {
+    const outside = rect(-98.47, 29.4, -98.46, 29.41)
+    const result = clipZoneToAvailable(outside, boundary, [])
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error).toMatch(/no space left/i)
+  })
+
+  it('preserves cutout holes through polygonRingsToLatLngs so validateZone passes', () => {
+    const island = makeZone({
+      id: 'island',
+      name: 'Island',
+      polygon: rect(-98.498, 29.402, -98.492, 29.408),
+    })
+    const result = clipZoneToAvailable(boundary, boundary, [island])
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.polygon.coordinates.length).toBeGreaterThan(1)
+    const roundTripped: Polygon = {
+      type: 'Polygon',
+      coordinates: polygonRingsToLatLngs(result.polygon).map((ring) =>
+        ring.map(([lat, lng]) => [lng, lat]),
+      ),
+    }
+    expect(validateZone(roundTripped, boundary, [island])).toEqual({ ok: true })
   })
 })

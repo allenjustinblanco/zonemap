@@ -1,5 +1,10 @@
 import { format } from 'date-fns'
 import * as turf from '@turf/turf'
+import type {
+  Feature,
+  MultiPolygon,
+  Polygon as GeoJsonPolygon,
+} from 'geojson'
 import type { Zone, ZoneStatus, Polygon } from '@/data/schema'
 import { sqmToSqft } from '@/lib/geo'
 
@@ -75,6 +80,13 @@ export function filterZones(zones: Zone[], filters: ZoneFilters): Zone[] {
 /** Outer ring of a GeoJSON polygon, converted from [lng, lat] to Leaflet [lat, lng]. */
 export function ringToLatLngs(polygon: Polygon): [number, number][] {
   return polygon.coordinates[0].map(([lng, lat]) => [lat, lng])
+}
+
+/** All rings of a GeoJSON polygon (outer + holes), converted from [lng, lat] to Leaflet [lat, lng]. */
+export function polygonRingsToLatLngs(polygon: Polygon): [number, number][][] {
+  return polygon.coordinates.map((ring) =>
+    ring.map(([lng, lat]) => [lat, lng]),
+  )
 }
 
 /** Outer ring of a zone polygon, converted from GeoJSON [lng, lat] to Leaflet [lat, lng]. */
@@ -163,6 +175,10 @@ export function zoneAreaSqft(polygon: Polygon): number {
 
 export type ZoneValidation = { ok: true } | { ok: false; error: string }
 
+export type ZoneGeometryResult =
+  | { ok: true; polygon: Polygon }
+  | { ok: false; error: string }
+
 /** Overlap slivers smaller than this (m²) are clip noise, not a real overlap. */
 const AREA_EPSILON = 1
 
@@ -246,4 +262,137 @@ export function validateZone(
   }
 
   return { ok: true }
+}
+
+function toPolygonRings(rings: number[][][]): Polygon {
+  return {
+    type: 'Polygon',
+    coordinates: rings.map((ring) => ring.map((pos) => [pos[0], pos[1]] as LngLat)),
+  }
+}
+
+/**
+ * Converts a Polygon or MultiPolygon GeoJSON geometry into a single Polygon.
+ * When a MultiPolygon is produced, picks the piece with the largest overlap
+ * with `preferredPolygon` (if provided and overlapping), else the largest piece.
+ */
+function pickLargestPolygon(
+  geometry: GeoJsonPolygon | MultiPolygon,
+  preferredPolygon?: Polygon,
+): Polygon | null {
+  if (geometry.type === 'Polygon') {
+    return toPolygonRings(geometry.coordinates)
+  }
+  const pieces = geometry.coordinates.map((rings) => toPolygonRings(rings))
+  if (pieces.length === 0) return null
+
+  if (preferredPolygon !== undefined) {
+    const preferredFeature = toFeature(normalizePolygon(preferredPolygon))
+    let bestOverlapPiece: Polygon | null = null
+    let bestOverlapArea = 0
+    for (const piece of pieces) {
+      const overlap = turf.intersect(
+        turf.featureCollection([toFeature(piece), preferredFeature]),
+      )
+      const area = overlap === null ? 0 : turf.area(overlap)
+      if (area > bestOverlapArea) {
+        bestOverlapArea = area
+        bestOverlapPiece = piece
+      }
+    }
+    if (bestOverlapPiece !== null) return bestOverlapPiece
+  }
+
+  let bestPiece = pieces[0]
+  let bestArea = turf.area(toFeature(bestPiece))
+  for (let i = 1; i < pieces.length; i++) {
+    const area = turf.area(toFeature(pieces[i]))
+    if (area > bestArea) {
+      bestArea = area
+      bestPiece = pieces[i]
+    }
+  }
+  return bestPiece
+}
+
+/**
+ * Expands a zone to fill all remaining open space inside `boundary` after
+ * subtracting every sibling zone in `existing` (excluding `editingZoneId`).
+ */
+export function fillRemainingBoundary(
+  boundary: Polygon,
+  existing: Zone[],
+  editingZoneId?: string,
+): ZoneGeometryResult {
+  let remaining: Feature<GeoJsonPolygon | MultiPolygon> | null = toFeature(
+    normalizePolygon(boundary),
+  )
+  for (const zone of existing) {
+    if (zone.id === editingZoneId) continue
+    if (remaining === null) break
+    remaining = turf.difference(
+      turf.featureCollection([
+        remaining,
+        toFeature(normalizePolygon(zone.polygon)),
+      ]),
+    )
+  }
+  if (remaining === null || turf.area(remaining) < AREA_EPSILON) {
+    return { ok: false, error: 'No open space remains inside the boundary.' }
+  }
+  const editingZone =
+    editingZoneId === undefined
+      ? undefined
+      : existing.find((zone) => zone.id === editingZoneId)
+  const preferred =
+    editingZone === undefined
+      ? undefined
+      : normalizePolygon(editingZone.polygon)
+  const polygon = pickLargestPolygon(remaining.geometry, preferred)
+  if (polygon === null || turf.area(toFeature(polygon)) < AREA_EPSILON) {
+    return { ok: false, error: 'No open space remains inside the boundary.' }
+  }
+  return { ok: true, polygon: normalizePolygon(polygon) }
+}
+
+/**
+ * Clips a candidate zone polygon to `boundary` and subtracts every sibling
+ * zone in `existing` (excluding `editingZoneId`).
+ */
+export function clipZoneToAvailable(
+  candidate: Polygon,
+  boundary: Polygon,
+  existing: Zone[],
+  editingZoneId?: string,
+): ZoneGeometryResult {
+  let remaining: Feature<GeoJsonPolygon | MultiPolygon> | null = turf.intersect(
+    turf.featureCollection([
+      toFeature(normalizePolygon(candidate)),
+      toFeature(normalizePolygon(boundary)),
+    ]),
+  )
+  for (const zone of existing) {
+    if (zone.id === editingZoneId) continue
+    if (remaining === null) break
+    remaining = turf.difference(
+      turf.featureCollection([
+        remaining,
+        toFeature(normalizePolygon(zone.polygon)),
+      ]),
+    )
+  }
+  if (remaining === null || turf.area(remaining) < AREA_EPSILON) {
+    return {
+      ok: false,
+      error: 'No space left after clipping to the boundary and other zones.',
+    }
+  }
+  const polygon = pickLargestPolygon(remaining.geometry)
+  if (polygon === null || turf.area(toFeature(polygon)) < AREA_EPSILON) {
+    return {
+      ok: false,
+      error: 'No space left after clipping to the boundary and other zones.',
+    }
+  }
+  return { ok: true, polygon: normalizePolygon(polygon) }
 }

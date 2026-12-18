@@ -10,9 +10,13 @@ import { featureToPolygon } from '@/lib/zones'
 function layerToPolygon(layer: Layer): Polygon | null {
   if (!('toGeoJSON' in layer) || typeof layer.toGeoJSON !== 'function')
     return null
-  const feature = layer.toGeoJSON() as {
-    geometry?: { type: string; coordinates: number[][][] }
-  }
+  // Pass `false` so Leaflet keeps full float64 precision instead of rounding
+  // to 6 decimal places (~0.11m), which shifts shared edges into neighbors.
+  const feature = (
+    layer.toGeoJSON as (precision?: number | false) => {
+      geometry?: { type: string; coordinates: number[][][] }
+    }
+  )(false)
   const polygon = featureToPolygon(feature)
   if (polygon === null) return null
   const ring = polygon.coordinates[0]
@@ -31,6 +35,8 @@ type GeomanDrawProps = {
   drawing: boolean
   /** Layer id currently in vertex-edit mode. */
   editingId: string | null
+  /** Bumped when an edited layer is remounted so vertex editing re-attaches. */
+  layerRevision?: number
   layersRef: RefObject<Record<string, LeafletPolygon>>
   onDrawn: (polygon: Polygon) => void
 }
@@ -42,6 +48,7 @@ type GeomanDrawProps = {
 export function GeomanDraw({
   drawing,
   editingId,
+  layerRevision,
   layersRef,
   onDrawn,
 }: GeomanDrawProps) {
@@ -84,7 +91,7 @@ export function GeomanDraw({
     return () => {
       layer.pm.disable()
     }
-  }, [editingId, layersRef])
+  }, [editingId, layersRef, layerRevision])
 
   return null
 }

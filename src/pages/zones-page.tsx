@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Map as LeafletMap, Polygon as LeafletPolygon } from 'leaflet'
-import { MapContainer, Polygon, TileLayer, useMap } from 'react-leaflet'
+import { MapContainer, Polygon, TileLayer, Tooltip, useMap } from 'react-leaflet'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import 'leaflet/dist/leaflet.css'
 import '@/lib/geoman-shim'
@@ -29,10 +29,12 @@ import { useAuthStore } from '@/lib/auth-store'
 import { sqftToAcres } from '@/lib/geo'
 import { can } from '@/lib/permissions'
 import {
+  clipZoneToAvailable,
+  fillRemainingBoundary,
   filterZones,
   formatDate,
   nextZoneName,
-  polygonToLatLngs,
+  polygonRingsToLatLngs,
   ringToLatLngs,
   statusLabel,
   validateZone,
@@ -49,6 +51,7 @@ import {
   polygonCenter,
   validateBoundary,
 } from '@/lib/properties'
+import { parseForm, propertyFieldsSchema, zoneNameSchema } from '@/lib/forms'
 import { SEARCH, MAP_CHROME, FIELD } from '@/lib/ui'
 
 const emptyPropertyDraft = {
@@ -171,6 +174,7 @@ export function ZonesPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [drawing, setDrawing] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [draftPolygon, setDraftPolygon] = useState<ZonePolygon | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [draftName, setDraftName] = useState('')
   const [layerRevision, setLayerRevision] = useState(0)
@@ -260,6 +264,7 @@ export function ZonesPage() {
   const selectZone = (id: string | null) => {
     setSelectedId(id)
     setEditingId(null)
+    setDraftPolygon(null)
     setDrawing(false)
     setDrawingBoundary(false)
     setEditingPropertyId(null)
@@ -274,6 +279,7 @@ export function ZonesPage() {
     setDrawing(false)
     setDrawingBoundary(false)
     setEditingId(null)
+    setDraftPolygon(null)
     setEditingPropertyId(null)
     setCreatingProperty(false)
     setEditingSite(false)
@@ -400,15 +406,50 @@ export function ZonesPage() {
     )
   }
 
+  const handleFillRemaining = () => {
+    if (selected === null || selectedZoneProperty === undefined) return
+    const siblings = zones.filter(
+      (zone) => zone.propertyId === selected.propertyId,
+    )
+    const boundary = boundaryFor(selectedZoneProperty)
+    const result = fillRemainingBoundary(boundary, siblings, selected.id)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    setDraftPolygon(result.polygon)
+    setLayerRevision((n) => n + 1)
+    setError(null)
+  }
+
+  const handleTrimToFit = () => {
+    if (selected === null || selectedZoneProperty === undefined) return
+    const layer = layersRef.current[selected.id]
+    const polygon =
+      (layer === undefined ? null : readPolygonFromLayer(layer)) ??
+      draftPolygon ??
+      selected.polygon
+    const siblings = zones.filter(
+      (zone) => zone.propertyId === selected.propertyId,
+    )
+    const boundary = boundaryFor(selectedZoneProperty)
+    const result = clipZoneToAvailable(polygon, boundary, siblings, selected.id)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    setDraftPolygon(result.polygon)
+    setLayerRevision((n) => n + 1)
+    setError(null)
+  }
+
   const handleSaveShape = () => {
     if (selected === null || selectedZoneProperty === undefined) return
     const layer = layersRef.current[selected.id]
-    if (layer === undefined) return
-    const polygon = readPolygonFromLayer(layer)
-    if (polygon === null) {
-      setError('Could not read the edited shape.')
-      return
-    }
+    const polygon =
+      (layer === undefined ? null : readPolygonFromLayer(layer)) ??
+      draftPolygon ??
+      selected.polygon
     const siblings = zones.filter(
       (zone) => zone.propertyId === selected.propertyId,
     )
@@ -428,6 +469,7 @@ export function ZonesPage() {
         () => {
           setError(null)
           setEditingId(null)
+          setDraftPolygon(null)
           setLayerRevision((n) => n + 1)
           persistLiveBoundary(selectedZoneProperty, boundary)
         },
@@ -441,20 +483,25 @@ export function ZonesPage() {
 
   const handleCancelEdit = () => {
     setEditingId(null)
+    setDraftPolygon(null)
     setError(null)
     setLayerRevision((n) => n + 1)
   }
 
   const handleSaveName = () => {
     if (selected === null) return
-    const name = draftName.trim()
-    if (name.length === 0) {
-      setError('Zone name is required.')
+    const parsed = parseForm(zoneNameSchema, { name: draftName })
+    if (!parsed.ok) {
+      setError(parsed.error)
       return
     }
-    if (name === selected.name) return
+    if (parsed.data.name === selected.name) return
     void saveZone
-      .mutateAsync({ kind: 'update', id: selected.id, patch: { name } })
+      .mutateAsync({
+        kind: 'update',
+        id: selected.id,
+        patch: { name: parsed.data.name },
+      })
       .then(
         () => setError(null),
         (reason: unknown) => {
@@ -466,23 +513,12 @@ export function ZonesPage() {
   }
 
   const persistPropertyFields = (target: Property | 'new') => {
-    const name = propertyDraft.name.trim()
-    const address = propertyDraft.address.trim()
-    const city = propertyDraft.city.trim()
-    const state = propertyDraft.state.trim().toUpperCase()
-    const zip = propertyDraft.zip.trim()
-    if (name.length === 0 || address.length === 0 || city.length === 0) {
-      setError('Name, address and city are required.')
+    const parsed = parseForm(propertyFieldsSchema, propertyDraft)
+    if (!parsed.ok) {
+      setError(parsed.error)
       return
     }
-    if (state.length !== 2) {
-      setError('State must be a 2-letter code.')
-      return
-    }
-    if (zip.length < 5) {
-      setError('ZIP must be at least 5 characters.')
-      return
-    }
+    const { name, address, city, state, zip } = parsed.data
     if (target === 'new') {
       if (pendingBoundary === null) {
         setError('Draw a boundary before saving.')
@@ -723,9 +759,21 @@ export function ZonesPage() {
             </button>
           </div>
           {error && (
-            <p className={`${MAP_CHROME} text-destructive p-2 text-sm`}>
-              {error}
-            </p>
+            <div
+              className={`${MAP_CHROME} flex flex-wrap items-center justify-between gap-2 p-2`}
+            >
+              <p className="text-destructive text-sm">{error}</p>
+              {editingId !== null && selected !== null && (
+                <Button
+                  size="touch"
+                  variant="outline"
+                  disabled={saveZone.isPending}
+                  onClick={handleTrimToFit}
+                >
+                  Trim to fit
+                </Button>
+              )}
+            </div>
           )}
           {drawing && (
             <p className={`${MAP_CHROME} text-muted-foreground p-2 text-xs`}>
@@ -787,6 +835,7 @@ export function ZonesPage() {
               <GeomanDraw
                 drawing={drawing || drawingBoundary}
                 editingId={editingPropertyId ?? editingId}
+                layerRevision={layerRevision}
                 layersRef={layersRef}
                 onDrawn={handleDrawn}
               />
@@ -835,14 +884,20 @@ export function ZonesPage() {
             {propertyId !== undefined &&
               filtered.map((zone) => {
                 const isSelected = zone.id === selectedId
+                const showZoneLabels =
+                  selected !== null && propertyId !== undefined
+                const activePolygon =
+                  zone.id === editingId && draftPolygon !== null
+                    ? draftPolygon
+                    : zone.polygon
                 return (
                   <Polygon
-                    key={`${zone.id}:${isSelected ? 'sel' : 'unsel'}:${layerRevision}`}
+                    key={`${zone.id}:${isSelected ? 'sel' : 'unsel'}:${showZoneLabels ? 'lbl' : 'nolbl'}:${layerRevision}`}
                     ref={(layer) => {
                       if (layer) layersRef.current[zone.id] = layer
                       else delete layersRef.current[zone.id]
                     }}
-                    positions={polygonToLatLngs(zone)}
+                    positions={polygonRingsToLatLngs(activePolygon)}
                     pathOptions={{
                       ...zonePathStyle(zone.status, isSelected),
                       pmIgnore: !canEdit,
@@ -853,7 +908,18 @@ export function ZonesPage() {
                         selectZone(selectedId === zone.id ? null : zone.id)
                       },
                     }}
-                  />
+                  >
+                    {showZoneLabels && (
+                      <Tooltip
+                        permanent
+                        direction="center"
+                        interactive={false}
+                        className="zone-label"
+                      >
+                        {zone.name}
+                      </Tooltip>
+                    )}
+                  </Polygon>
                 )
               })}
           </MapContainer>
@@ -1173,7 +1239,14 @@ export function ZonesPage() {
               <dt className="text-muted-foreground">Property</dt>
               <dd>{selectedZoneProperty?.name ?? '—'}</dd>
               <dt className="text-muted-foreground">Area</dt>
-              <dd>{sqftToAcres(selected.areaSqFt).toFixed(2)} acres</dd>
+              <dd>
+                {sqftToAcres(
+                  editingId === selected.id && draftPolygon !== null
+                    ? zoneAreaSqft(draftPolygon)
+                    : selected.areaSqFt,
+                ).toFixed(2)}{' '}
+                acres
+              </dd>
               <dt className="text-muted-foreground hidden md:block">Created</dt>
               <dd className="hidden md:block">
                 {formatDate(selected.createdAt)}
@@ -1201,6 +1274,22 @@ export function ZonesPage() {
                     <Button
                       size="touch"
                       variant="outline"
+                      onClick={handleFillRemaining}
+                      disabled={saveZone.isPending}
+                    >
+                      Fill remaining
+                    </Button>
+                    <Button
+                      size="touch"
+                      variant="outline"
+                      onClick={handleTrimToFit}
+                      disabled={saveZone.isPending}
+                    >
+                      Trim to fit
+                    </Button>
+                    <Button
+                      size="touch"
+                      variant="ghost"
                       onClick={handleCancelEdit}
                     >
                       Cancel
