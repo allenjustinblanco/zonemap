@@ -1038,6 +1038,40 @@ export function ZonesPage() {
             </div>
             {canManage && editingSite ? (
               <>
+                <div className="flex flex-wrap gap-2">
+                  {editingPropertyId === selectedProperty.id ? (
+                    <Button size="touch" onClick={handleSaveBoundary}>
+                      Save boundary
+                    </Button>
+                  ) : (
+                    <Button
+                      size="touch"
+                      variant="outline"
+                      onClick={() => {
+                        setEditingPropertyId(selectedProperty.id)
+                        setDrawing(false)
+                      }}
+                    >
+                      Edit boundary
+                    </Button>
+                  )}
+                  <Button
+                    size="touch"
+                    onClick={() => persistPropertyFields(selectedProperty)}
+                  >
+                    Save details
+                  </Button>
+                  <Button
+                    size="touch"
+                    variant="ghost"
+                    onClick={() => {
+                      setEditingSite(false)
+                      setEditingPropertyId(null)
+                    }}
+                  >
+                    Done
+                  </Button>
+                </div>
                 {(
                   [
                     ['name', 'Name'],
@@ -1064,12 +1098,16 @@ export function ZonesPage() {
                     />
                   </label>
                 ))}
+              </>
+            ) : (
+              canManage && (
                 <div className="flex flex-wrap gap-2">
                   <Button
                     size="touch"
-                    onClick={() => persistPropertyFields(selectedProperty)}
+                    variant="outline"
+                    onClick={() => setEditingSite(true)}
                   >
-                    Save details
+                    Edit site
                   </Button>
                   {editingPropertyId === selectedProperty.id ? (
                     <Button size="touch" onClick={handleSaveBoundary}>
@@ -1087,24 +1125,7 @@ export function ZonesPage() {
                       Edit boundary
                     </Button>
                   )}
-                  <Button
-                    size="touch"
-                    variant="ghost"
-                    onClick={() => setEditingSite(false)}
-                  >
-                    Done
-                  </Button>
                 </div>
-              </>
-            ) : (
-              canManage && (
-                <Button
-                  size="touch"
-                  variant="outline"
-                  onClick={() => setEditingSite(true)}
-                >
-                  Edit site
-                </Button>
               )
             )}
           </aside>
