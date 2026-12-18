@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { Document, Page, Text, pdf } from '@react-pdf/renderer'
+import { Document, Image, Page, Text, pdf } from '@react-pdf/renderer'
 import {
   Bar,
   BarChart,
@@ -94,7 +94,17 @@ function SignPad({ padRef }: { padRef: RefObject<SignPadHandle | null> }) {
         empty = true
       },
       isEmpty: () => empty,
-      toDataURL: () => canvas.toDataURL(),
+      toDataURL: () => {
+        const copy = document.createElement('canvas')
+        copy.width = canvas.width
+        copy.height = canvas.height
+        const out = copy.getContext('2d')
+        if (out === null) return canvas.toDataURL('image/png')
+        out.fillStyle = '#ffffff'
+        out.fillRect(0, 0, copy.width, copy.height)
+        out.drawImage(canvas, 0, 0)
+        return copy.toDataURL('image/png')
+      },
     }
     return () => {
       canvas.removeEventListener('pointerdown', onDown)
@@ -104,7 +114,12 @@ function SignPad({ padRef }: { padRef: RefObject<SignPadHandle | null> }) {
     }
   }, [padRef])
 
-  return <canvas ref={canvasRef} className="h-full w-full touch-none" />
+  return (
+    <canvas
+      ref={canvasRef}
+      className="text-foreground h-full w-full touch-none"
+    />
+  )
 }
 
 function ReportPdf({
@@ -150,9 +165,12 @@ function ReportPdf({
           {workOrders.in_progress}, Closed {workOrders.closed}
         </Text>
         <Text>Low-stock parts: {lowStock}</Text>
-        {signature && (
-          <Text style={{ marginTop: 24 }}>Signed off on device.</Text>
-        )}
+        {signature ? (
+          <>
+            <Text style={{ marginTop: 24, marginBottom: 8 }}>Signed off</Text>
+            <Image src={signature} style={{ width: 240, height: 90 }} />
+          </>
+        ) : null}
       </Page>
     </Document>
   )
@@ -267,6 +285,12 @@ export function ReportsPage() {
   }
 
   const exportPdf = async () => {
+    const fromPad =
+      pad.current !== null && !pad.current.isEmpty()
+        ? pad.current.toDataURL()
+        : null
+    const mark = fromPad ?? signature
+    if (fromPad !== null) setSignature(fromPad)
     try {
       const blob = await pdf(
         <ReportPdf
@@ -277,7 +301,7 @@ export function ReportsPage() {
           inspections={inspectionCounts}
           workOrders={woCounts}
           lowStock={low.length}
-          signature={signature}
+          signature={mark}
         />,
       ).toBlob()
       const url = URL.createObjectURL(blob)
